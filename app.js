@@ -1028,7 +1028,7 @@
                     )
                     .join('')
                 : '<div class="empty-msg">No verified transactions in this cycle.</div>'
-            }
+          
           </div>
         </div>
       </div>
