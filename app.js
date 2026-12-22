@@ -861,13 +861,14 @@
         </div>
       </div>
 
-      <div class="glass row-between">
-        <div>
-          <div class="muted" style="font-size:12px;">✓ Verified Total</div>
-          <div class="tabular money" style="font-size:16px;font-weight:800;color:var(--sky);margin-top:2px;">${fmt(verSum)}</div>
-        </div>
-        <span class="badge sky">${verCount} / ${baseTxs.length} ticked</span>
-      </div>
+      <div class="glass row-between tap" data-act="openVerifiedTx" style="cursor:pointer">
+  <div>
+    <div class="muted" style="font-size:12px;">Verified Total</div>
+    <div class="tabular money" style="font-size:16px;font-weight:800;color:var(--sky);margin-top:2px;">${fmt(verSum)}</div>
+  </div>
+  <span class="badge sky">${verCount} / ${baseTxs.length} ticked</span>
+</div>
+
 
       <div class="grid-2">
         <select id="ccCheckSel" class="select-box" style="font-size:13px;padding:8px 10px;">
@@ -1669,6 +1670,20 @@
       state.editingTxId = null;
       render();
     }
+    } else if (act === 'saveTogBudget') {
+  const input = document.getElementById('togBudgetInput');
+  const amount = parseDigits(input ? input.value : '');
+  const cycleKey = state.data?.activeCycleKey || '';
+  state.data = state.data || {};
+  state.data.settings = state.data.settings || {};
+  state.data.settings.togetherBudget = amount;
+  render();
+  showToast(amount ? 'Together budget saved' : 'Together budget cleared');
+  if (typeof apiPost === 'function') {
+    apiPost('saveTogBudget', { amount, cycleKey }).catch(() => {});
+  }
+    } else if (act === 'openVerifiedTx') { state.ccFilter = state.ccFilter || { check: 'ALL', paid: 'ALL' }; state.ccFilter.check = state.ccFilter.check === 'VERIFIED' ? 'ALL' : 'VERIFIED'; state.sheet = 'verifiedList'; render(); }
+
     else if (act === 'openAdd') { state.draft = emptyDraft(); state.sheet = 'add'; render(); }
     else if (act === 'draftType') { state.draft.type = val; render(); }
     else if (act === 'draftGroup') { state.draft.spendingGroup = val; render(); }
