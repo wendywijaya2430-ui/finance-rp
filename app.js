@@ -34,6 +34,7 @@
     searchQuery: '',
     activeWallet: null,
     activeSplitTx: null,
+    editingBudgetCat: null,
     pendingDeleteId: null,
     hiddenIds: new Set(),
     pendingDeletes: new Map(), // id -> timeoutId
@@ -1248,18 +1249,32 @@
                 <div class="tabular money" style="font-size:16px;font-weight:800;color:${totB - totA < 0 ? 'var(--red)' : 'var(--emerald)'};">${fmtShort(totB - totA)}</div>
               </div>
             </div>
-            <div class="tx-list">
+                        <div class="tx-list">
               ${list.map(([, r]) => {
                 const p = r.budget > 0 ? Math.round((r.actual / r.budget) * 100) : 0;
                 const fill = r.budget > 0 && r.actual > r.budget ? 'red' : p >= 80 ? 'amber' : '';
-                return `<div class="glass-soft" style="padding:11px 12px;display:flex;flex-direction:column;gap:6px;">
+                const isEditing = state.editingBudgetCat === r.label;
+                if (isEditing) {
+                  return `<div class="glass-soft" style="padding:11px 12px;display:flex;flex-direction:column;gap:8px;border:1px solid rgba(52,211,153,0.4);">
+                    <div class="row-between" style="font-size:13px;font-weight:700;">
+                      <span>${catIcon(r.label)} ${esc(r.label)}</span>
+                      <button data-act="cancelBudgetEdit" class="link-btn">Cancel</button>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                      <input id="editBudgetInput" class="input-box tabular" inputmode="numeric" value="${r.budget ? fmtDigits(r.budget) : ''}" placeholder="e.g. 2.500.000" autofocus />
+                      <button data-act="saveCategoryBudget" data-cat="${esc(r.label)}" class="btn-primary tap" style="width:auto;padding:0 16px;font-size:13px;">Save</button>
+                    </div>
+                  </div>`;
+                }
+                return `<button data-act="editBudget" data-cat="${esc(r.label)}" class="glass-soft bento-tile tap" style="width:100%;text-align:left;padding:11px 12px;display:flex;flex-direction:column;gap:6px;">
                   <div class="row-between" style="font-size:13px;font-weight:600;">
                     <span>${catIcon(r.label)} ${esc(r.label)}</span>
-                    <span class="tabular money">${fmtShort(r.actual)} / ${fmtShort(r.budget)}</span>
+                    <span class="tabular money">${fmtShort(r.actual)} / ${fmtShort(r.budget)} <span class="muted" style="font-size:11px;">✎</span></span>
                   </div>
                   <div class="bar-track"><div class="bar-fill ${fill}" style="width:${r.budget > 0 ? Math.min(100, p) : 100}%;"></div></div>
-                </div>`;
+                </button>`;
               }).join('')}
+            </div>
             </div>
           </div>
         </div>
@@ -1457,7 +1472,10 @@
     });
     bind('togBudgetInput', (el) => {
       el.oninput = (e) => { e.target.value = fmtDigits(e.target.value); };
+    });    bind('editBudgetInput', (el) => {
+      el.oninput = (e) => { e.target.value = fmtDigits(e.target.value); };
     });
+
     bind('ccCheckSel', (el) => { el.onchange = (e) => { state.ccFilter.check = e.target.value; render(); }; });
     bind('ccPaidSel', (el) => { el.onchange = (e) => { state.ccFilter.paid = e.target.value; render(); }; });
 
@@ -1683,7 +1701,40 @@
         state.syncStatus = 'error';
         showToast('Save failed: ' + err.message, { error: true });
       }
+    }    else if (act === 'editBudget') {
+      state.editingBudgetCat = btn.dataset.cat || null;
+      render();
     }
+    else if (act === 'cancelBudgetEdit') {
+      state.editingBudgetCat = null;
+      render();
+    }
+    else if (act === 'saveCategoryBudget') {
+      const category = btn.dataset.cat;
+      const amount = parseDigits(document.getElementById('editBudgetInput')?.value);
+      state.editingBudgetCat = null;
+      if (state.config.demo) {
+        state.data.budgets[category] = amount;
+        showToast(`${category} updated (demo)`);
+        return;
+      }
+      state.syncStatus = 'syncing';
+      render();
+      try {
+        const updated = await apiCall('saveCategoryBudget', {
+          category,
+          amount,
+          activeCycleKey: state.data?.activeCycleKey || '',
+          viewMode: state.viewMode,
+        });
+        applyDashboardData(updated);
+        showToast(`${category} budget saved`);
+      } catch (err) {
+        state.syncStatus = 'error';
+        showToast('Save failed: ' + err.message, { error: true });
+      }
+    }
+
     else if (act === 'selectCard') { state.selectedCard = val; render(); }
     else if (act === 'toggleField') {
       const id = btn.dataset.id;
