@@ -671,7 +671,7 @@
         </div>
         <div class="tx-list">
           ${filtered.length ? filtered.slice(0, 4).map((tx) => `
-            <div class="tx-row">
+            <button data-act="editTx" data-id="${esc(tx.id)}" class="tx-row tap" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
               <div class="tx-left">
                 <div class="avatar">${catIcon(tx.category)}</div>
                 <div class="min-w-0">
@@ -886,7 +886,7 @@
         <span class="card-label">Tap pills to toggle (${shownTxs.length})</span>
         <div class="tx-list">
           ${shownTxs.length ? shownTxs.map((tx) => `
-            <div class="tx-row divided">
+            <div class="tx-row divided" data-act="editTx" data-id="${esc(tx.id)}" style="cursor:pointer;">
               <div class="tx-left">
                 <div class="avatar">${catIcon(tx.category)}</div>
                 <div class="min-w-0">
@@ -1220,7 +1220,9 @@
       if (state.sheet === 'editTx') {
         const tx = (state.data?.transactions || []).find(t => String(t.id) === String(state.editingTxId));
         if (!tx) return '';
-        const cats = (state.data?.settings?.categories || []).map(c => c.name);
+                const cats = (state.data?.settings?.categories || []).map(c => c.name);
+        const wallets = (state.data?.wallets || []).map(w => w.name);
+        const groups = ['Personal', 'Together', 'Split Bill'];
         return `
           <div class="sheet-backdrop" data-act="closeBackdrop">
             <div class="sheet-panel">
@@ -1238,6 +1240,16 @@
                   ${cats.map(c => `<option value="${esc(c)}" ${c === tx.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}
                 </select>
 
+                <label class="muted" style="font-size:12px;">Payment Method</label>
+                <select id="editTxWallet" class="input-box">
+                  ${wallets.map(w => `<option value="${esc(w)}" ${w === tx.paymentMethod ? 'selected' : ''}>${esc(w)}</option>`).join('')}
+                </select>
+
+                <label class="muted" style="font-size:12px;">Spending Group</label>
+                <select id="editTxGroup" class="input-box">
+                  ${groups.map(g => `<option value="${esc(g)}" ${g === tx.spendingGroup ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+                </select>
+
                 <label class="muted" style="font-size:12px;">Date</label>
                 <input id="editTxDate" type="date" class="input-box" value="${esc(tx.date)}" />
 
@@ -1248,6 +1260,7 @@
               </div>
             </div>
           </div>`;
+
       }
 
     if (state.sheet === 'budget') {
@@ -1782,6 +1795,9 @@
         transaction: document.getElementById('editTxMerchant')?.value.trim() || 'Unnamed',
         amount: parseDigits(document.getElementById('editTxAmount')?.value),
         category: document.getElementById('editTxCategory')?.value || 'Other',
+                paymentMethod: document.getElementById('editTxWallet')?.value || 'Unspecified',
+        spendingGroup: document.getElementById('editTxGroup')?.value || 'Personal',
+
         date: document.getElementById('editTxDate')?.value || '',
         notes: document.getElementById('editTxNotes')?.value || ''
       };
