@@ -35,6 +35,7 @@
     activeWallet: null,
     activeSplitTx: null,
     editingBudgetCat: null,
+        editingTxId: null,
     pendingDeleteId: null,
     hiddenIds: new Set(),
     pendingDeletes: new Map(), // id -> timeoutId
@@ -790,16 +791,17 @@
         <span class="card-label">All Shared (${list.length})</span>
         <div class="tx-list">
           ${list.length ? list.map((tx) => `
-            <div class="tx-row">
+                       <button data-act="editTx" data-id="${esc(tx.id)}" class="tx-row tap" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
               <div class="tx-left">
                 <div class="avatar">${catIcon(tx.category)}</div>
                 <div class="min-w-0">
                   <div class="tx-title truncate">${esc(tx.merchant)}</div>
-                  <div class="tx-meta truncate">${esc(tx.date.slice(5))} • Paid by <strong style="color:${isPartnerTx(tx) ? 'var(--purple)' : 'var(--emerald)'};">${isPartnerTx(tx) ? 'Partner' : 'You'}</strong></div>
+                  <div class="tx-meta truncate">${esc(tx.date.slice(5))} · Paid by <strong style="color:${isPartnerTx(tx) ? 'var(--purple)' : 'var(--emerald)'};">${isPartnerTx(tx) ? 'Partner' : 'You'}</strong></div>
                 </div>
               </div>
               <span class="tx-amount tabular money">${fmtShort(tx.totalAmount)}</span>
-            </div>
+            </button>
+
           `).join('') : '<div class="empty-msg">No Together transactions in this period.</div>'}
         </div>
       </div>
@@ -1215,6 +1217,38 @@
         </div>
       `;
     }
+      if (state.sheet === 'editTx') {
+        const tx = (state.data?.transactions || []).find(t => String(t.id) === String(state.editingTxId));
+        if (!tx) return '';
+        const cats = (state.data?.settings?.categories || []).map(c => c.name);
+        return `
+          <div class="sheet-backdrop" data-act="closeBackdrop">
+            <div class="sheet-panel">
+              <div class="sheet-handle"></div>
+              <div class="row-between"><h3 class="sheet-title">Edit Transaction</h3>${closeBtn}</div>
+              <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
+                <label class="muted" style="font-size:12px;">Merchant / Name</label>
+                <input id="editTxMerchant" class="input-box" value="${esc(tx.merchant)}" />
+
+                <label class="muted" style="font-size:12px;">Amount (Rp)</label>
+                <input id="editTxAmount" class="input-box tabular" inputmode="numeric" value="${tx.totalAmount ? fmtDigits(tx.totalAmount) : ''}" />
+
+                <label class="muted" style="font-size:12px;">Category</label>
+                <select id="editTxCategory" class="input-box">
+                  ${cats.map(c => `<option value="${esc(c)}" ${c === tx.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                </select>
+
+                <label class="muted" style="font-size:12px;">Date</label>
+                <input id="editTxDate" type="date" class="input-box" value="${esc(tx.date)}" />
+
+                <label class="muted" style="font-size:12px;">Notes</label>
+                <input id="editTxNotes" class="input-box" value="${esc(tx.notes || '')}" placeholder="Optional notes" />
+
+                <button data-act="saveTxEdit" data-id="${esc(tx.id)}" class="btn-primary tap" style="margin-top:6px;">Save Changes</button>
+              </div>
+            </div>
+          </div>`;
+      }
 
     if (state.sheet === 'budget') {
       const filtered = getFilteredTransactions();
@@ -1474,7 +1508,10 @@
       el.oninput = (e) => { e.target.value = fmtDigits(e.target.value); };
     });    bind('editBudgetInput', (el) => {
       el.oninput = (e) => { e.target.value = fmtDigits(e.target.value); };
+    });    bind('editTxAmount', (el) => {
+      el.oninput = (e) => { e.target.value = fmtDigits(e.target.value); };
     });
+
 
     bind('ccCheckSel', (el) => { el.onchange = (e) => { state.ccFilter.check = e.target.value; render(); }; });
     bind('ccPaidSel', (el) => { el.onchange = (e) => { state.ccFilter.paid = e.target.value; render(); }; });
@@ -1733,7 +1770,39 @@
         state.syncStatus = 'error';
         showToast('Save failed: ' + err.message, { error: true });
       }
+    }    else if (act === 'editTx') {
+      state.editingTxId = btn.dataset.id || null;
+      state.sheet = 'editTx';
+      render();
     }
+    else if (act === 'saveTxEdit') {
+      const txId = btn.dataset.id;
+      const payload = {
+        rowIndex: Number(txId),
+        transaction: document.getElementById('editTxMerchant')?.value.trim() || 'Unnamed',
+        amount: parseDigits(document.getElementById('editTxAmount')?.value),
+        category: document.getElementById('editTxCategory')?.value || 'Other',
+        date: document.getElementById('editTxDate')?.value || '',
+        notes: document.getElementById('editTxNotes')?.value || ''
+      };
+      state.sheet = null;
+      state.editingTxId = null;
+      state.syncStatus = 'syncing';
+      render();
+      try {
+        const updated = await apiCall('updateTransaction', {
+          ...payload,
+          activeCycleKey: state.data?.activeCycleKey || '',
+          viewMode: state.viewMode,
+        });
+        applyDashboardData(updated);
+        showToast('Transaction updated');
+      } catch (err) {
+        state.syncStatus = 'error';
+        showToast('Update failed: ' + err.message, { error: true });
+      }
+    }
+
 
     else if (act === 'selectCard') { state.selectedCard = val; render(); }
     else if (act === 'toggleField') {
