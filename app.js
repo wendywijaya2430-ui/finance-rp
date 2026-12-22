@@ -1656,10 +1656,19 @@
       const next = act === 'cycleOlder' ? idx + 1 : idx - 1;
       if (next >= 0 && next < list.length) refreshData(list[next].key, state.viewMode);
     }
-    else if (act === 'openSheet') { state.sheet = val; render(); }
-    } else if (act === 'closeSheet') { state.sheet = null; state.editingTxId = null; render(); }
-} else if (act === 'closeBackdrop') { if (e.target.closest('.sheet-panel')) return; state.sheet = null; state.editingTxId = null; render(); }
-
+      else if (act === 'openSheet') {
+      state.sheet = val;
+      render();
+    } else if (act === 'closeSheet') {
+      state.sheet = null;
+      state.editingTxId = null;
+      render();
+    } else if (act === 'closeBackdrop') {
+      if (e.target.closest('.sheet-panel')) return;
+      state.sheet = null;
+      state.editingTxId = null;
+      render();
+    }
     else if (act === 'openAdd') { state.draft = emptyDraft(); state.sheet = 'add'; render(); }
     else if (act === 'draftType') { state.draft.type = val; render(); }
     else if (act === 'draftGroup') { state.draft.spendingGroup = val; render(); }
