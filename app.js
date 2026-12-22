@@ -990,6 +990,50 @@
   function renderSheet() {
     if (!state.sheet) return '';
     const closeBtn = `<button data-act="closeSheet" class="chip-btn tap">Close</button>`;
+  if (state.sheet === 'verifiedList') {
+    const ccWallets = (state.data?.wallets || []).filter((w) => w.active !== false && w.isCreditCard);
+    const card = ccWallets.find((w) => w.name === state.selectedCard) || ccWallets[0];
+    const verifiedTxs = getFilteredTransactions().filter(
+      (t) => t.type === 'Expense' && (!card || t.paymentMethod === card.name) && t.verifiedBool
+    );
+    const sum = verifiedTxs.reduce((a, b) => a + b.totalAmount, 0);
+
+    return `
+      <div class="sheet-backdrop" data-act="closeBackdrop">
+        <div class="sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="row-between" style="margin-bottom:10px;">
+            <div>
+              <h3 class="sheet-title">Verified Transactions</h3>
+              <div class="muted tabular money" style="font-size:13px;font-weight:700;">${fmt(sum)} · ${verifiedTxs.length} items</div>
+            </div>
+            ${closeBtn}
+          </div>
+          <div class="tx-list">
+            ${
+              verifiedTxs.length
+                ? verifiedTxs
+                    .map(
+                      (tx) => `
+                    <button class="tx-row tap" data-act="editTx" data-id="${esc(tx.id)}" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
+                      <div class="tx-left">
+                        <div class="avatar">${catIcon(tx.category)}</div>
+                        <div class="min-w-0">
+                          <div class="tx-title truncate">${esc(tx.merchant)}</div>
+                          <div class="tx-meta truncate">${esc(tx.date.slice(5))} · ${esc(tx.category)}</div>
+                        </div>
+                      </div>
+                      <span class="tx-amount tabular money">${fmtShort(tx.totalAmount)}</span>
+                    </button>`
+                    )
+                    .join('')
+                : '<div class="empty-msg">No verified transactions in this cycle.</div>'
+            }
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
     if (state.sheet === 'add') {
       const d = state.draft;
