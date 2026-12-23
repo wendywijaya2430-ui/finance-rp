@@ -30,12 +30,12 @@
     ccFilter: { check: 'ALL', paid: 'ALL' },
     selectedCard: '',
     togDrill: null,
-    sheet: null, // null | add | filter | more | history | budget | receivables | goals | settings | wallet | transfer | split | confirmDelete
+    sheet: null, // null | add | filter | more | history | budget | receivables | goals | settings | wallet | transfer | split | confirmDelete | editTx | verifiedList
     searchQuery: '',
     activeWallet: null,
     activeSplitTx: null,
     editingBudgetCat: null,
-        editingTxId: null,
+    editingTxId: null,
     pendingDeleteId: null,
     hiddenIds: new Set(),
     pendingDeletes: new Map(), // id -> timeoutId
@@ -334,12 +334,11 @@
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    // Derive period start/end from activeCycleKey (YYYY-MM) when available
     const m = /^(\d{4})-(\d{2})/.exec(activeKey);
     let start, end;
     if (m) {
       const y = Number(m[1]);
-      const mo = Number(m[2]) - 1; // 0-indexed
+      const mo = Number(m[2]) - 1;
       if (state.viewMode === 'calendar') {
         start = new Date(y, mo, 1);
         end = new Date(y, mo + 1, 0);
@@ -676,7 +675,7 @@
                 <div class="avatar">${catIcon(tx.category)}</div>
                 <div class="min-w-0">
                   <div class="tx-title truncate">${esc(tx.merchant)}</div>
-                 <div class="tx-meta truncate">${esc(String(tx.date || '').slice(5))} • ${esc(tx.paymentMethod)}</div>
+                  <div class="tx-meta truncate">${esc(String(tx.date || '').slice(5))} • ${esc(tx.paymentMethod)}</div>
                 </div>
               </div>
               <div class="tx-right">
@@ -791,7 +790,7 @@
         <span class="card-label">All Shared (${list.length})</span>
         <div class="tx-list">
           ${list.length ? list.map((tx) => `
-                       <button data-act="editTx" data-id="${esc(tx.id)}" class="tx-row tap" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
+            <button data-act="editTx" data-id="${esc(tx.id)}" class="tx-row tap" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
               <div class="tx-left">
                 <div class="avatar">${catIcon(tx.category)}</div>
                 <div class="min-w-0">
@@ -801,7 +800,6 @@
               </div>
               <span class="tx-amount tabular money">${fmtShort(tx.totalAmount)}</span>
             </button>
-
           `).join('') : '<div class="empty-msg">No Together transactions in this period.</div>'}
         </div>
       </div>
@@ -862,13 +860,12 @@
       </div>
 
       <div class="glass row-between tap" data-act="openVerifiedTx" style="cursor:pointer">
-  <div>
-    <div class="muted" style="font-size:12px;">Verified Total</div>
-    <div class="tabular money" style="font-size:16px;font-weight:800;color:var(--sky);margin-top:2px;">${fmt(verSum)}</div>
-  </div>
-  <span class="badge sky">${verCount} / ${baseTxs.length} ticked</span>
-</div>
-
+        <div>
+          <div class="muted" style="font-size:12px;">Verified Total</div>
+          <div class="tabular money" style="font-size:16px;font-weight:800;color:var(--sky);margin-top:2px;">${fmt(verSum)}</div>
+        </div>
+        <span class="badge sky">${verCount} / ${baseTxs.length} ticked</span>
+      </div>
 
       <div class="grid-2">
         <select id="ccCheckSel" class="select-box" style="font-size:13px;padding:8px 10px;">
@@ -990,53 +987,54 @@
   function renderSheet() {
     if (!state.sheet) return '';
     const closeBtn = `<button data-act="closeSheet" class="chip-btn tap">Close</button>`;
-  if (state.sheet === 'verifiedList') {
-    const ccWallets = (state.data?.wallets || []).filter((w) => w.active !== false && w.isCreditCard);
-    const card = ccWallets.find((w) => w.name === state.selectedCard) || ccWallets[0];
-    const verifiedTxs = getFilteredTransactions().filter(
-  (t) =>
-    t.type === 'Expense' &&
-    (!card || String(t.paymentMethod || '').trim().toLowerCase() === String(card.name || '').trim().toLowerCase()) &&
-    Boolean(t.verifiedBool || t.verified)
-);
-const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
 
-    return `
-      <div class="sheet-backdrop" data-act="closeBackdrop">
-        <div class="sheet-panel">
-          <div class="sheet-handle"></div>
-          <div class="row-between" style="margin-bottom:10px;">
-            <div>
-              <h3 class="sheet-title">Verified Transactions</h3>
-              <div class="muted tabular money" style="font-size:13px;font-weight:700;">${fmt(sum)} · ${verifiedTxs.length} items</div>
+    if (state.sheet === 'verifiedList') {
+      const ccWallets = (state.data?.wallets || []).filter((w) => w.active !== false && w.isCreditCard);
+      const card = ccWallets.find((w) => w.name === state.selectedCard) || ccWallets[0];
+      const verifiedTxs = getFilteredTransactions().filter(
+        (t) =>
+          t.type === 'Expense' &&
+          (!card || String(t.paymentMethod || '').trim().toLowerCase() === String(card.name || '').trim().toLowerCase()) &&
+          t.verifiedBool
+      );
+      const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
+
+      return `
+        <div class="sheet-backdrop" data-act="closeBackdrop">
+          <div class="sheet-panel">
+            <div class="sheet-handle"></div>
+            <div class="row-between" style="margin-bottom:10px;">
+              <div>
+                <h3 class="sheet-title">Verified Transactions</h3>
+                <div class="muted tabular money" style="font-size:13px;font-weight:700;">${fmt(sum)} · ${verifiedTxs.length} items</div>
+              </div>
+              ${closeBtn}
             </div>
-            ${closeBtn}
-          </div>
-          <div class="tx-list">
-            ${
-              verifiedTxs.length
-                ? verifiedTxs
-                    .map(
-                      (tx) => `
-                    <button class="tx-row tap" data-act="editTx" data-id="${esc(tx.id)}" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
-                      <div class="tx-left">
-                        <div class="avatar">${catIcon(tx.category)}</div>
-                        <div class="min-w-0">
-                          <div class="tx-title truncate">${esc(tx.merchant)}</div>
-                          <div class="tx-meta truncate">${esc(String(tx.date || '').slice(5))} • ${esc(tx.category)}</div>
+            <div class="tx-list">
+              ${
+                verifiedTxs.length
+                  ? verifiedTxs
+                      .map(
+                        (tx) => `
+                      <button class="tx-row tap" data-act="editTx" data-id="${esc(tx.id)}" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
+                        <div class="tx-left">
+                          <div class="avatar">${catIcon(tx.category)}</div>
+                          <div class="min-w-0">
+                            <div class="tx-title truncate">${esc(tx.merchant)}</div>
+                            <div class="tx-meta truncate">${esc(String(tx.date || '').slice(5))} • ${esc(tx.category)}</div>
+                          </div>
                         </div>
-                      </div>
-                      <span class="tx-amount tabular money">${fmtShort(tx.totalAmount)}</span>
-                    </button>`
-                    )
-                    .join('')
-                : '<div class="empty-msg">No verified transactions in this cycle.</div>'
-            }
+                        <span class="tx-amount tabular money">${fmtShort(tx.totalAmount)}</span>
+                      </button>`
+                      )
+                      .join('')
+                  : '<div class="empty-msg">No verified transactions in this cycle.</div>'
+              }
+            </div>
           </div>
         </div>
-      </div>
-    `;
-  }
+      `;
+    }
 
     if (state.sheet === 'add') {
       const d = state.draft;
@@ -1265,51 +1263,51 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
         </div>
       `;
     }
-      if (state.sheet === 'editTx') {
-        const tx = (state.data?.transactions || []).find(t => String(t.id) === String(state.editingTxId));
-        if (!tx) return '';
-                const cats = [...new Set([tx.category, ...(state.data?.settings?.categories || []).map(c => c.name)].filter(Boolean))];
-                const wallets = [...new Set([tx.paymentMethod, ...(state.data?.wallets || []).map(w => w.name)].filter(Boolean))];
-        const groups = ['Personal', 'Together', 'Split Bill'];
-        return `
-          <div class="sheet-backdrop" data-act="closeBackdrop">
-            <div class="sheet-panel">
-              <div class="sheet-handle"></div>
-              <div class="row-between"><h3 class="sheet-title">Edit Transaction</h3>${closeBtn}</div>
-              <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
-                <label class="muted" style="font-size:12px;">Merchant / Name</label>
-                <input id="editTxMerchant" class="input-box" value="${esc(tx.merchant)}" />
 
-                <label class="muted" style="font-size:12px;">Amount (Rp)</label>
-                <input id="editTxAmount" class="input-box tabular" inputmode="numeric" value="${tx.totalAmount ? fmtDigits(tx.totalAmount) : ''}" />
+    if (state.sheet === 'editTx') {
+      const tx = (state.data?.transactions || []).find((t) => String(t.id) === String(state.editingTxId));
+      if (!tx) return '';
+      const cats = [...new Set([tx.category, ...(state.data?.settings?.categories || []).map((c) => c.name)].filter(Boolean))];
+      const wallets = [...new Set([tx.paymentMethod, ...(state.data?.wallets || []).map((w) => w.name)].filter(Boolean))];
+      const groups = ['Personal', 'Together', 'Split Bill'];
+      return `
+        <div class="sheet-backdrop" data-act="closeBackdrop">
+          <div class="sheet-panel">
+            <div class="sheet-handle"></div>
+            <div class="row-between"><h3 class="sheet-title">Edit Transaction</h3>${closeBtn}</div>
+            <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
+              <label class="muted" style="font-size:12px;">Merchant / Name</label>
+              <input id="editTxMerchant" class="input-box" value="${esc(tx.merchant)}" />
 
-                <label class="muted" style="font-size:12px;">Category</label>
-                <select id="editTxCategory" class="input-box">
-                  ${cats.map(c => `<option value="${esc(c)}" ${c === tx.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                </select>
+              <label class="muted" style="font-size:12px;">Amount (Rp)</label>
+              <input id="editTxAmount" class="input-box tabular" inputmode="numeric" value="${tx.totalAmount ? fmtDigits(tx.totalAmount) : ''}" />
 
-                <label class="muted" style="font-size:12px;">Payment Method</label>
-                <select id="editTxWallet" class="input-box">
-                  ${wallets.map(w => `<option value="${esc(w)}" ${w === tx.paymentMethod ? 'selected' : ''}>${esc(w)}</option>`).join('')}
-                </select>
+              <label class="muted" style="font-size:12px;">Category</label>
+              <select id="editTxCategory" class="input-box">
+                ${cats.map((c) => `<option value="${esc(c)}" ${c === tx.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+              </select>
 
-                <label class="muted" style="font-size:12px;">Spending Group</label>
-                <select id="editTxGroup" class="input-box">
-                  ${groups.map(g => `<option value="${esc(g)}" ${g === tx.spendingGroup ? 'selected' : ''}>${esc(g)}</option>`).join('')}
-                </select>
+              <label class="muted" style="font-size:12px;">Payment Method</label>
+              <select id="editTxWallet" class="input-box">
+                ${wallets.map((w) => `<option value="${esc(w)}" ${w === tx.paymentMethod ? 'selected' : ''}>${esc(w)}</option>`).join('')}
+              </select>
 
-                <label class="muted" style="font-size:12px;">Date</label>
-                <input id="editTxDate" type="date" class="input-box" value="${esc(tx.date)}" />
+              <label class="muted" style="font-size:12px;">Spending Group</label>
+              <select id="editTxGroup" class="input-box">
+                ${groups.map((g) => `<option value="${esc(g)}" ${g === tx.spendingGroup ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+              </select>
 
-                <label class="muted" style="font-size:12px;">Notes</label>
-                <input id="editTxNotes" class="input-box" value="${esc(tx.notes || '')}" placeholder="Optional notes" />
+              <label class="muted" style="font-size:12px;">Date</label>
+              <input id="editTxDate" type="date" class="input-box" value="${esc(tx.date)}" />
 
-                <button data-act="saveTxEdit" data-id="${esc(tx.id)}" class="btn-primary tap" style="margin-top:6px;">Save Changes</button>
-              </div>
+              <label class="muted" style="font-size:12px;">Notes</label>
+              <input id="editTxNotes" class="input-box" value="${esc(tx.notes || '')}" placeholder="Optional notes" />
+
+              <button data-act="saveTxEdit" data-id="${esc(tx.id)}" class="btn-primary tap" style="margin-top:6px;">Save Changes</button>
             </div>
-          </div>`;
-
-      }
+          </div>
+        </div>`;
+    }
 
     if (state.sheet === 'budget') {
       const filtered = getFilteredTransactions();
@@ -1344,7 +1342,7 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
                 <div class="tabular money" style="font-size:16px;font-weight:800;color:${totB - totA < 0 ? 'var(--red)' : 'var(--emerald)'};">${fmtShort(totB - totA)}</div>
               </div>
             </div>
-                        <div class="tx-list">
+            <div class="tx-list">
               ${list.map(([, r]) => {
                 const p = r.budget > 0 ? Math.round((r.actual / r.budget) * 100) : 0;
                 const fill = r.budget > 0 && r.actual > r.budget ? 'red' : p >= 80 ? 'amber' : '';
@@ -1566,12 +1564,13 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
     });
     bind('togBudgetInput', (el) => {
       el.oninput = (e) => { e.target.value = fmtDigits(e.target.value); };
-    });    bind('editBudgetInput', (el) => {
-      el.oninput = (e) => { e.target.value = fmtDigits(e.target.value); };
-    });    bind('editTxAmount', (el) => {
+    });
+    bind('editBudgetInput', (el) => {
       el.oninput = (e) => { e.target.value = fmtDigits(e.target.value); };
     });
-
+    bind('editTxAmount', (el) => {
+      el.oninput = (e) => { e.target.value = fmtDigits(e.target.value); };
+    });
 
     bind('ccCheckSel', (el) => { el.onchange = (e) => { state.ccFilter.check = e.target.value; render(); }; });
     bind('ccPaidSel', (el) => { el.onchange = (e) => { state.ccFilter.paid = e.target.value; render(); }; });
@@ -1703,7 +1702,7 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
       const next = act === 'cycleOlder' ? idx + 1 : idx - 1;
       if (next >= 0 && next < list.length) refreshData(list[next].key, state.viewMode);
     }
-      else if (act === 'openSheet') {
+    else if (act === 'openSheet') {
       state.sheet = val;
       render();
     } else if (act === 'closeSheet') {
@@ -1715,8 +1714,8 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
       state.sheet = null;
       state.editingTxId = null;
       render();
-         }
-      else if (act === 'openVerifiedTx') { state.sheet = 'verifiedList'; render(); }
+    }
+    else if (act === 'openVerifiedTx') { state.sheet = 'verifiedList'; render(); }
     else if (act === 'openAdd') { state.draft = emptyDraft(); state.sheet = 'add'; render(); }
     else if (act === 'draftType') { state.draft.type = val; render(); }
     else if (act === 'draftGroup') { state.draft.spendingGroup = val; render(); }
@@ -1810,7 +1809,8 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
         state.syncStatus = 'error';
         showToast('Save failed: ' + err.message, { error: true });
       }
-    }    else if (act === 'editBudget') {
+    }
+    else if (act === 'editBudget') {
       state.editingBudgetCat = btn.dataset.cat || null;
       render();
     }
@@ -1842,7 +1842,8 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
         state.syncStatus = 'error';
         showToast('Save failed: ' + err.message, { error: true });
       }
-    }    else if (act === 'editTx') {
+    }
+    else if (act === 'editTx') {
       state.editingTxId = btn.dataset.id || null;
       state.sheet = 'editTx';
       render();
@@ -1854,15 +1855,14 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
         transaction: document.getElementById('editTxMerchant')?.value.trim() || 'Unnamed',
         amount: parseDigits(document.getElementById('editTxAmount')?.value),
         category: document.getElementById('editTxCategory')?.value || 'Other',
-                paymentMethod: document.getElementById('editTxWallet')?.value || 'Unspecified',
+        paymentMethod: document.getElementById('editTxWallet')?.value || 'Unspecified',
         spendingGroup: document.getElementById('editTxGroup')?.value || 'Personal',
-
         date: document.getElementById('editTxDate')?.value || '',
-        notes: document.getElementById('editTxNotes')?.value || ''
+        notes: document.getElementById('editTxNotes')?.value || '',
       };
       state.sheet = null;
       state.editingTxId = null;
-            if (state.config.demo) {
+      if (state.config.demo) {
         const t = state.data.transactions.find((x) => String(x.id) === String(txId));
         if (t) Object.assign(t, {
           merchant: payload.transaction, totalAmount: payload.amount, category: payload.category,
@@ -1887,8 +1887,6 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
         showToast('Update failed: ' + err.message, { error: true });
       }
     }
-
-
     else if (act === 'selectCard') { state.selectedCard = val; render(); }
     else if (act === 'toggleField') {
       const id = btn.dataset.id;
@@ -1902,51 +1900,52 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
         showToast('Updated');
         return;
       }
-       const prevWallets = state.data?.wallets || [];
-  const prevCard = state.selectedCard;
-  const localTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
-  if (localTx) {
-    if (field === 'verified') {
-      const nextBool = !(localTx.verifiedBool || String(localTx.verified).toUpperCase() === 'TRUE');
-      localTx.verifiedBool = nextBool;
-      localTx.verified = nextBool ? 'TRUE' : 'FALSE';
-    }
-    if (field === 'paidStatus') {
-      const nextPaid = !(localTx.paidBool || String(localTx.paidStatus).toLowerCase() === 'paid');
-      localTx.paidBool = nextPaid;
-      localTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
-    }
-  }
-  state.syncStatus = 'syncing';
-  render();
-  try {
-    const res = await apiCall('toggleTxField', {
-      txId: id,
-      field,
-      activeCycleKey: state.data?.activeCycleKey || '',
-      viewMode: state.viewMode,
-    });
-    const nextData = res?.data || res;
-    if (nextData && Array.isArray(nextData.wallets) && nextData.wallets.length > 0) {
-      applyDashboardData(nextData);
-      if (prevCard) state.selectedCard = prevCard;
-            const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
-      if (updatedTx && field === 'verified' && localTx) {
-        const nextBool = Boolean(localTx.verifiedBool);
-        updatedTx.verifiedBool = nextBool;
-        updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
+      const prevWallets = state.data?.wallets || [];
+      const prevCard = state.selectedCard;
+      const localTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
+      if (localTx) {
+        if (field === 'verified') {
+          const nextBool = !(localTx.verifiedBool || String(localTx.verified).toUpperCase() === 'TRUE');
+          localTx.verifiedBool = nextBool;
+          localTx.verified = nextBool ? 'TRUE' : 'FALSE';
+        }
+        if (field === 'paidStatus') {
+          const nextPaid = !(localTx.paidBool || String(localTx.paidStatus).toLowerCase() === 'paid');
+          localTx.paidBool = nextPaid;
+          localTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
+        }
       }
-    } else if (nextData && Array.isArray(nextData.transactions) && prevWallets.length > 0) {
-      state.data = { ...state.data, transactions: nextData.transactions };
+      state.syncStatus = 'syncing';
+      render();
+      try {
+        const res = await apiCall('toggleTxField', {
+          txId: id,
+          field,
+          activeCycleKey: state.data?.activeCycleKey || '',
+          viewMode: state.viewMode,
+        });
+        const nextData = res?.data || res;
+        if (nextData && Array.isArray(nextData.wallets) && nextData.wallets.length > 0) {
+          applyDashboardData(nextData);
+          if (prevCard) state.selectedCard = prevCard;
+          const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
+          if (updatedTx && field === 'verified' && localTx) {
+            const nextBool = Boolean(localTx.verifiedBool);
+            updatedTx.verifiedBool = nextBool;
+            updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
+          }
+        } else if (nextData && Array.isArray(nextData.transactions) && prevWallets.length > 0) {
+          state.data = { ...state.data, transactions: nextData.transactions };
+        }
+        state.syncStatus = 'live';
+        render();
+      } catch (err) {
+        state.syncStatus = 'error';
+        showToast('Update failed: ' + err.message, { error: true });
+        render();
+      }
     }
-    state.syncStatus = 'live';
-    render();
-  } catch (err) {
-    state.syncStatus = 'error';
-    showToast('Update failed: ' + err.message, { error: true });
-    render();
-     }
-    if (act === 'askDelete') { state.pendingDeleteId = btn.dataset.id; state.sheet = 'confirmDelete'; render(); }
+    else if (act === 'askDelete') { state.pendingDeleteId = btn.dataset.id; state.sheet = 'confirmDelete'; render(); }
     else if (act === 'confirmDelete') {
       const id = state.pendingDeleteId;
       const tx = getActiveTransactions().find((t) => t.id === id);
