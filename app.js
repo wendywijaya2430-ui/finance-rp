@@ -817,8 +817,10 @@
     }
     const card = ccWallets.find((w) => w.name === state.selectedCard) || ccWallets[0];
     const cardIdx = ccWallets.indexOf(card);
-    const baseTxs = getFilteredTransactions().filter((t) => t.type === 'Expense' && t.paymentMethod === card.name);
-
+    const cardKey = normKey(card.name);
+const baseTxs = getFilteredTransactions().filter(
+  (t) => t.type === 'Expense' && normKey(t.paymentMethod) === cardKey
+);
     const bill = baseTxs.reduce((a, b) => a + b.totalAmount, 0);
     const paidSum = baseTxs.filter((t) => t.paidBool).reduce((a, b) => a + b.totalAmount, 0);
     const verCount = baseTxs.filter((t) => t.verifiedBool).length;
@@ -1902,6 +1904,8 @@
       }
       const prevWallets = state.data?.wallets || [];
       const prevCard = state.selectedCard;
+      const prevCycleKey = state.data?.activeCycleKey || '';
+const prevViewMode = state.viewMode;
       const localTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
       if (localTx) {
         if (field === 'verified') {
@@ -1929,6 +1933,9 @@
   const hasWallets = nextData && Array.isArray(nextData.wallets) && nextData.wallets.length > 0;
 
   if (hasTxs && hasWallets) {
+     if (prevCycleKey && nextData.activeCycleKey && nextData.activeCycleKey !== prevCycleKey) {
+    await refreshData(prevCycleKey, prevViewMode);
+  } else {
     applyDashboardData(nextData);
     if (prevCard) state.selectedCard = prevCard;
     const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
@@ -1942,6 +1949,8 @@
       updatedTx.paidBool = nextPaid;
       updatedTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
     }
+  }
+
   } else if (hasTxs && prevWallets.length > 0) {
     state.data = { ...state.data, transactions: nextData.transactions };
   }
