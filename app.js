@@ -263,21 +263,29 @@
   }
 
   function applyDashboardData(data) {
-    if (!data) return;
-    state.data = data;
-    state.viewMode = data.viewMode || state.viewMode;
-    state.lastSyncedAt = Date.now();
-    state.syncStatus = 'live';
-    state.syncMessage = '';
-    if (!state.config?.demo) {
-      saveJSON(STORAGE.cache, data);
-    }
-    const ccWallets = (data.wallets || []).filter((w) => w.active !== false && w.isCreditCard);
-        if (ccWallets.length && !ccWallets.some((w) => normKey(w.name) === normKey(state.selectedCard))) {
-      state.selectedCard = ccWallets[0].name;
-    }
-    render();
+  if (!data) return;
+  const prevData = state.data || {};
+  const merged = {
+    ...prevData,
+    ...data,
+    wallets: (Array.isArray(data.wallets) && data.wallets.length) ? data.wallets : (prevData.wallets || []),
+    transactions: (Array.isArray(data.transactions) && data.transactions.length) ? data.transactions : (prevData.transactions || []),
+    activeCycleKey: data.activeCycleKey || prevData.activeCycleKey || '',
+  };
+  state.data = merged;
+  state.viewMode = data.viewMode || state.viewMode;
+  state.lastSyncedAt = Date.now();
+  state.syncStatus = 'live';
+  state.syncMessage = '';
+  if (!state.config?.demo) {
+    saveJSON(STORAGE.cache, merged);
   }
+  const ccWallets = (merged.wallets || []).filter((w) => w.active !== false && w.isCreditCard);
+  if (ccWallets.length && !ccWallets.some((w) => normKey(w.name) === normKey(state.selectedCard))) {
+    state.selectedCard = ccWallets[0].name;
+  }
+  render();
+}
 
   async function refreshData(cycleKey, overrideMode) {
     if (!state.config) return;
@@ -1804,8 +1812,9 @@ const baseTxs = getFilteredTransactions().filter(
       state.syncStatus = 'syncing';
       render();
       try {
-             const prevCycleKey = state.data?.activeCycleKey || '';
+           const prevCycleKey = state.data?.activeCycleKey || '';
       const prevViewMode = state.viewMode;
+      const prevTransactions = state.data?.transactions;
       const prevWallets = state.data?.wallets;
 
       const updated = await apiCall('saveTogetherBudget', {
@@ -1814,22 +1823,17 @@ const baseTxs = getFilteredTransactions().filter(
         viewMode: prevViewMode,
       });
 
-      const merged = updated && typeof updated === 'object'
-        ? {
-            ...updated,
-            wallets: (Array.isArray(updated.wallets) && updated.wallets.length) ? updated.wallets : prevWallets,
-            activeCycleKey: updated.activeCycleKey || prevCycleKey,
-          }
-        : null;
-
-      if (merged) {
-        applyDashboardData(merged);
-      }
-      if (prevCycleKey) {
-        state.data.activeCycleKey = prevCycleKey;
-      }
-      state.viewMode = prevViewMode;
-      render();
+      applyDashboardData({
+        ...(updated && typeof updated === 'object' ? updated : {}),
+        togetherBudget: amount,
+        wallets: (updated?.wallets && updated.wallets.length) ? updated.wallets : prevWallets,
+        transactions: (updated?.transactions && updated.transactions.length === prevTransactions?.length)
+          ? updated.transactions
+          : prevTransactions,
+        activeCycleKey: prevCycleKey,
+        viewMode: prevViewMode,
+      });
+ render();
       showToast('Together budget saved');
 
       } catch (err) {
