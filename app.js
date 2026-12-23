@@ -1959,43 +1959,61 @@ const baseTxs = getFilteredTransactions().filter(
       render();
 
       try {
-        const res = await apiCall('toggleTxField', {
-          txId: id,
-          field,
-          activeCycleKey: prevCycleKey,
-          viewMode: prevViewMode,
-        });
+             const txRowIndex = Number(localTx?.rowIndex || id);
+      const apiField = field === 'paidStatus' ? 'paid' : field;
+      const res = await apiCall('toggleTxField', {
+        txId: id,
+        rowIndex: txRowIndex,
+        field: apiField,
+        activeCycleKey: prevCycleKey,
+        viewMode: prevViewMode,
+      });
 
-        const nextData = res?.data || res;
-        const nextTxs = Array.isArray(nextData?.transactions) ? nextData.transactions : [];
-        const hasWallets = Array.isArray(nextData?.wallets) && nextData.wallets.length > 0;
-        const nextCycleKey = nextData?.activeCycleKey || '';
-        const cycleMatches = !prevCycleKey || !nextCycleKey || nextCycleKey === prevCycleKey;
-        const nextCardCount = prevCardKey
-          ? nextTxs.filter((t) => t.type === 'Expense' && normKey(t.paymentMethod) === prevCardKey).length
-          : nextTxs.length;
+      const nextData = res?.data || res;
+      const nextTxs = Array.isArray(nextData?.transactions) ? nextData.transactions : [];
+      const hasWallets = Array.isArray(nextData?.wallets) && nextData.wallets.length > 0;
+      const nextCycleKey = nextData?.activeCycleKey || '';
+      const cycleMatches = !prevCycleKey || !nextCycleKey || nextCycleKey === prevCycleKey;
+      const nextCardCount = prevCardKey
+        ? nextTxs.filter((t) => t.type === 'Expense' && normKey(t.paymentMethod) === prevCardKey).length
+        : nextTxs.length;
 
-        if (!cycleMatches || (prevCardCount > 0 && nextCardCount === 0)) {
-          await refreshData(prevCycleKey, prevViewMode);
-          return;
+      const isAckOnly = Boolean(res && res.ok && !nextTxs.length && !hasWallets);
+
+      if (isAckOnly) {
+        const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
+        if (updatedTx && field === 'verified') {
+          const nextBool = res.value !== undefined ? Boolean(res.value) : !Boolean(updatedTx.verifiedBool);
+          updatedTx.verifiedBool = nextBool;
+          updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
         }
-
-        if (nextTxs.length > 0 && hasWallets) {
-          applyDashboardData(nextData);
-          if (prevCard) state.selectedCard = prevCard;
-          const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
-          if (updatedTx && field === 'verified' && localTx) {
-            const nextBool = Boolean(localTx.verifiedBool);
-            updatedTx.verifiedBool = nextBool;
-            updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
-          }
-          if (updatedTx && field === 'paidStatus' && localTx) {
-            const nextPaid = Boolean(localTx.paidBool);
-            updatedTx.paidBool = nextPaid;
-            updatedTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
-          }
-          saveJSON(STORAGE.cache, state.data);
+        if (updatedTx && (field === 'paid' || field === 'paidStatus')) {
+          const nextPaid = res.value !== undefined
+            ? String(res.value).trim().toLowerCase() === 'transferred' || res.value === true
+            : !Boolean(updatedTx.paidBool);
+          updatedTx.paidBool = nextPaid;
+          updatedTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
         }
+        saveJSON(STORAGE.cache, state.data);
+      } else if (!cycleMatches || (prevCardCount > 0 && nextCardCount === 0)) {
+        await refreshData(prevCycleKey, prevViewMode);
+        return;
+      } else if (nextTxs.length > 0 && hasWallets) {
+        applyDashboardData(nextData);
+        if (prevCard) state.selectedCard = prevCard;
+        const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
+        if (updatedTx && field === 'verified' && localTx) {
+          const nextBool = Boolean(localTx.verifiedBool);
+          updatedTx.verifiedBool = nextBool;
+          updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
+        }
+        if (updatedTx && (field === 'paid' || field === 'paidStatus') && localTx) {
+          const nextPaid = Boolean(localTx.paidBool);
+          updatedTx.paidBool = nextPaid;
+          updatedTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
+        }
+        saveJSON(STORAGE.cache, state.data);
+      }
 
         state.syncStatus = 'live';
         render();
