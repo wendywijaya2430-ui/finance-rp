@@ -1890,11 +1890,11 @@ const baseTxs = getFilteredTransactions().filter(
       }
     }
     else if (act === 'selectCard') { state.selectedCard = val; render(); }
-    else if (act === 'toggleField') {
+        else if (act === 'toggleField') {
       const id = btn.dataset.id;
       const field = btn.dataset.field;
       if (state.config.demo) {
-        const tx = state.data.transactions.find((t) => t.id === id);
+        const tx = state.data.transactions.find((t) => String(t.id) === String(id));
         if (tx) {
           if (field === 'verified') tx.verified = String(tx.verified).toUpperCase() === 'TRUE' ? 'FALSE' : 'TRUE';
           if (field === 'paidStatus') tx.paidStatus = String(tx.paidStatus).toLowerCase() === 'paid' ? 'Unpaid' : 'Paid';
@@ -1902,11 +1902,17 @@ const baseTxs = getFilteredTransactions().filter(
         showToast('Updated');
         return;
       }
-      const prevWallets = state.data?.wallets || [];
+
       const prevCard = state.selectedCard;
       const prevCycleKey = state.data?.activeCycleKey || '';
-const prevViewMode = state.viewMode;
-      const localTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
+      const prevViewMode = state.viewMode;
+      const prevTxs = state.data?.transactions || [];
+      const prevCardKey = normKey(prevCard);
+      const prevCardCount = prevCardKey
+        ? prevTxs.filter((t) => t.type === 'Expense' && normKey(t.paymentMethod) === prevCardKey).length
+        : prevTxs.length;
+
+      const localTx = prevTxs.find((t) => String(t.id) === String(id));
       if (localTx) {
         if (field === 'verified') {
           const nextBool = !(localTx.verifiedBool || String(localTx.verified).toUpperCase() === 'TRUE');
@@ -1919,47 +1925,56 @@ const prevViewMode = state.viewMode;
           localTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
         }
       }
+
       state.syncStatus = 'syncing';
       render();
+
       try {
-  const res = await apiCall('toggleTxField', {
-    txId: id,
-    field,
-    activeCycleKey: state.data?.activeCycleKey || '',
-    viewMode: state.viewMode,
-  });
-  const nextData = res?.data || res;
-  const hasTxs = nextData && Array.isArray(nextData.transactions) && nextData.transactions.length > 0;
-  const hasWallets = nextData && Array.isArray(nextData.wallets) && nextData.wallets.length > 0;
+        const res = await apiCall('toggleTxField', {
+          txId: id,
+          field,
+          activeCycleKey: prevCycleKey,
+          viewMode: prevViewMode,
+        });
 
-  if (hasTxs && hasWallets) {
-     if (prevCycleKey && nextData.activeCycleKey && nextData.activeCycleKey !== prevCycleKey) {
-    await refreshData(prevCycleKey, prevViewMode);
-  } else {
-    applyDashboardData(nextData);
-    if (prevCard) state.selectedCard = prevCard;
-    const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
-    if (updatedTx && field === 'verified' && localTx) {
-      const nextBool = Boolean(localTx.verifiedBool);
-      updatedTx.verifiedBool = nextBool;
-      updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
-    }
-    if (updatedTx && field === 'paidStatus' && localTx) {
-      const nextPaid = Boolean(localTx.paidBool);
-      updatedTx.paidBool = nextPaid;
-      updatedTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
-    }
-  }
+        const nextData = res?.data || res;
+        const nextTxs = Array.isArray(nextData?.transactions) ? nextData.transactions : [];
+        const hasWallets = Array.isArray(nextData?.wallets) && nextData.wallets.length > 0;
+        const nextCycleKey = nextData?.activeCycleKey || '';
+        const cycleMatches = !prevCycleKey || !nextCycleKey || nextCycleKey === prevCycleKey;
+        const nextCardCount = prevCardKey
+          ? nextTxs.filter((t) => t.type === 'Expense' && normKey(t.paymentMethod) === prevCardKey).length
+          : nextTxs.length;
 
-  } else if (hasTxs && prevWallets.length > 0) {
-    state.data = { ...state.data, transactions: nextData.transactions };
-  }
-  state.syncStatus = 'live';
-  render();
-} catch (err) {
-  state.syncStatus = 'error';
-  showToast('Update failed: ' + err.message, { error: true });
-  render();
+        if (!cycleMatches || (prevCardCount > 0 && nextCardCount === 0)) {
+          await refreshData(prevCycleKey, prevViewMode);
+          return;
+        }
+
+        if (nextTxs.length > 0 && hasWallets) {
+          applyDashboardData(nextData);
+          if (prevCard) state.selectedCard = prevCard;
+          const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
+          if (updatedTx && field === 'verified' && localTx) {
+            const nextBool = Boolean(localTx.verifiedBool);
+            updatedTx.verifiedBool = nextBool;
+            updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
+          }
+          if (updatedTx && field === 'paidStatus' && localTx) {
+            const nextPaid = Boolean(localTx.paidBool);
+            updatedTx.paidBool = nextPaid;
+            updatedTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
+          }
+          saveJSON(STORAGE.cache, state.data);
+        }
+
+        state.syncStatus = 'live';
+        render();
+      } catch (err) {
+        state.syncStatus = 'error';
+        showToast('Update failed: ' + err.message, { error: true });
+        render();
+      }
     }
     }
     else if (act === 'askDelete') { state.pendingDeleteId = btn.dataset.id; state.sheet = 'confirmDelete'; render(); }
