@@ -1804,9 +1804,34 @@ const baseTxs = getFilteredTransactions().filter(
       state.syncStatus = 'syncing';
       render();
       try {
-        const updated = await apiCall('saveTogetherBudget', { amount, activeCycleKey: state.data?.activeCycleKey || '', viewMode: state.viewMode });
-        applyDashboardData(updated);
-        showToast('Together budget saved');
+             const prevCycleKey = state.data?.activeCycleKey || '';
+      const prevViewMode = state.viewMode;
+      const prevWallets = state.data?.wallets;
+
+      const updated = await apiCall('saveTogetherBudget', {
+        amount,
+        activeCycleKey: prevCycleKey,
+        viewMode: prevViewMode,
+      });
+
+      const merged = updated && typeof updated === 'object'
+        ? {
+            ...updated,
+            wallets: (Array.isArray(updated.wallets) && updated.wallets.length) ? updated.wallets : prevWallets,
+            activeCycleKey: updated.activeCycleKey || prevCycleKey,
+          }
+        : null;
+
+      if (merged) {
+        applyDashboardData(merged);
+      }
+      if (prevCycleKey) {
+        state.data.activeCycleKey = prevCycleKey;
+      }
+      state.viewMode = prevViewMode;
+      render();
+      showToast('Together budget saved');
+
       } catch (err) {
         state.syncStatus = 'error';
         showToast('Save failed: ' + err.message, { error: true });
