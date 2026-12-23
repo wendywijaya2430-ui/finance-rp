@@ -1930,6 +1930,12 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
     if (nextData && Array.isArray(nextData.wallets) && nextData.wallets.length > 0) {
       applyDashboardData(nextData);
       if (prevCard) state.selectedCard = prevCard;
+            const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
+      if (updatedTx && field === 'verified' && localTx) {
+        const nextBool = Boolean(localTx.verifiedBool);
+        updatedTx.verifiedBool = nextBool;
+        updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
+      }
     } else if (nextData && Array.isArray(nextData.transactions) && prevWallets.length > 0) {
       state.data = { ...state.data, transactions: nextData.transactions };
     }
