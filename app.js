@@ -273,7 +273,7 @@
       saveJSON(STORAGE.cache, data);
     }
     const ccWallets = (data.wallets || []).filter((w) => w.active !== false && w.isCreditCard);
-    if (ccWallets.length && !ccWallets.some((w) => w.name === state.selectedCard)) {
+        if (ccWallets.length && !ccWallets.some((w) => normKey(w.name) === normKey(state.selectedCard))) {
       state.selectedCard = ccWallets[0].name;
     }
     render();
