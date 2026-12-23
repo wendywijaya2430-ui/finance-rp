@@ -1945,9 +1945,7 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
     state.syncStatus = 'error';
     showToast('Update failed: ' + err.message, { error: true });
     render();
-  }
-
-    else if (act === 'askDelete') { state.pendingDeleteId = btn.dataset.id; state.sheet = 'confirmDelete'; render(); }
+ } else if (act === 'askDelete') { state.pendingDeleteId = btn.dataset.id; state.sheet = 'confirmDelete'; render(); }
     else if (act === 'confirmDelete') {
       const id = state.pendingDeleteId;
       const tx = getActiveTransactions().find((t) => t.id === id);
