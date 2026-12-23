@@ -685,7 +685,7 @@
                 </span>
                 ${groupBadge(tx.spendingGroup)}
               </div>
-            </div>
+            </button>
           `).join('') : '<div class="empty-msg">No transactions in this period.</div>'}
         </div>
       </div>
@@ -1028,7 +1028,7 @@
                     )
                     .join('')
                 : '<div class="empty-msg">No verified transactions in this cycle.</div>'
-          
+            }
           </div>
         </div>
       </div>
@@ -1265,8 +1265,8 @@
       if (state.sheet === 'editTx') {
         const tx = (state.data?.transactions || []).find(t => String(t.id) === String(state.editingTxId));
         if (!tx) return '';
-                const cats = (state.data?.settings?.categories || []).map(c => c.name);
-        const wallets = (state.data?.wallets || []).map(w => w.name);
+                const cats = [...new Set([tx.category, ...(state.data?.settings?.categories || []).map(c => c.name)].filter(Boolean))];
+                const wallets = [...new Set([tx.paymentMethod, ...(state.data?.wallets || []).map(w => w.name)].filter(Boolean))];
         const groups = ['Personal', 'Together', 'Split Bill'];
         return `
           <div class="sheet-backdrop" data-act="closeBackdrop">
@@ -1366,7 +1366,6 @@
                   <div class="bar-track"><div class="bar-fill ${fill}" style="width:${r.budget > 0 ? Math.min(100, p) : 100}%;"></div></div>
                 </button>`;
               }).join('')}
-            </div>
             </div>
           </div>
         </div>
@@ -1713,21 +1712,8 @@
       state.sheet = null;
       state.editingTxId = null;
       render();
-    }
-    } else if (act === 'saveTogBudget') {
-  const input = document.getElementById('togBudgetInput');
-  const amount = parseDigits(input ? input.value : '');
-  const cycleKey = state.data?.activeCycleKey || '';
-  state.data = state.data || {};
-  state.data.settings = state.data.settings || {};
-  state.data.settings.togetherBudget = amount;
-  render();
-  showToast(amount ? 'Together budget saved' : 'Together budget cleared');
-  if (typeof apiPost === 'function') {
-    apiPost('saveTogBudget', { amount, cycleKey }).catch(() => {});
-  }
-    } else if (act === 'openVerifiedTx') { state.ccFilter = state.ccFilter || { check: 'ALL', paid: 'ALL' }; state.ccFilter.check = state.ccFilter.check === 'VERIFIED' ? 'ALL' : 'VERIFIED'; state.sheet = 'verifiedList'; render(); }
-
+         }
+      else if (act === 'openVerifiedTx') { state.sheet = 'verifiedList'; render(); }
     else if (act === 'openAdd') { state.draft = emptyDraft(); state.sheet = 'add'; render(); }
     else if (act === 'draftType') { state.draft.type = val; render(); }
     else if (act === 'draftGroup') { state.draft.spendingGroup = val; render(); }
@@ -1873,6 +1859,16 @@
       };
       state.sheet = null;
       state.editingTxId = null;
+            if (state.config.demo) {
+        const t = state.data.transactions.find((x) => String(x.id) === String(txId));
+        if (t) Object.assign(t, {
+          merchant: payload.transaction, totalAmount: payload.amount, category: payload.category,
+          paymentMethod: payload.paymentMethod, spendingGroup: payload.spendingGroup,
+          date: payload.date, notes: payload.notes,
+        });
+        showToast('Transaction updated (demo)');
+        return;
+      }
       state.syncStatus = 'syncing';
       render();
       try {
