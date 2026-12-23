@@ -892,7 +892,7 @@
                 <div class="avatar">${catIcon(tx.category)}</div>
                 <div class="min-w-0">
                   <div class="tx-title truncate">${esc(tx.merchant)}</div>
-                  <div class="tx-meta truncate">${esc(tx.date.slice(5))} • ${esc(tx.category)}</div>
+                  <div class="tx-meta truncate">${esc(String(tx.date || '').slice(5))} • ${esc(tx.category)}</div>
                 </div>
               </div>
               <div class="tx-right">
