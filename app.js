@@ -994,9 +994,12 @@
     const ccWallets = (state.data?.wallets || []).filter((w) => w.active !== false && w.isCreditCard);
     const card = ccWallets.find((w) => w.name === state.selectedCard) || ccWallets[0];
     const verifiedTxs = getFilteredTransactions().filter(
-      (t) => t.type === 'Expense' && (!card || t.paymentMethod === card.name) && t.verifiedBool
-    );
-    const sum = verifiedTxs.reduce((a, b) => a + b.totalAmount, 0);
+  (t) =>
+    t.type === 'Expense' &&
+    (!card || String(t.paymentMethod || '').trim().toLowerCase() === String(card.name || '').trim().toLowerCase()) &&
+    Boolean(t.verifiedBool || t.verified)
+);
+const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
 
     return `
       <div class="sheet-backdrop" data-act="closeBackdrop">
@@ -1020,7 +1023,7 @@
                         <div class="avatar">${catIcon(tx.category)}</div>
                         <div class="min-w-0">
                           <div class="tx-title truncate">${esc(tx.merchant)}</div>
-                          <div class="tx-meta truncate">${esc(tx.date.slice(5))} · ${esc(tx.category)}</div>
+                          <div class="tx-meta truncate">${esc(String(tx.date || '').slice(5))} • ${esc(tx.category)}</div>
                         </div>
                       </div>
                       <span class="tx-amount tabular money">${fmtShort(tx.totalAmount)}</span>
