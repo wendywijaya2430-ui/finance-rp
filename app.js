@@ -1902,16 +1902,45 @@ const sum = verifiedTxs.reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
         showToast('Updated');
         return;
       }
-      state.syncStatus = 'syncing';
-      render();
-      try {
-        const updated = await apiCall('toggleTxField', { txId: id, field, activeCycleKey: state.data?.activeCycleKey || '', viewMode: state.viewMode });
-        applyDashboardData(updated);
-      } catch (err) {
-        state.syncStatus = 'error';
-        showToast('Update failed: ' + err.message, { error: true });
-      }
+       const prevWallets = state.data?.wallets || [];
+  const prevCard = state.selectedCard;
+  const localTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
+  if (localTx) {
+    if (field === 'verified') {
+      const nextBool = !(localTx.verifiedBool || String(localTx.verified).toUpperCase() === 'TRUE');
+      localTx.verifiedBool = nextBool;
+      localTx.verified = nextBool ? 'TRUE' : 'FALSE';
     }
+    if (field === 'paidStatus') {
+      const nextPaid = !(localTx.paidBool || String(localTx.paidStatus).toLowerCase() === 'paid');
+      localTx.paidBool = nextPaid;
+      localTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
+    }
+  }
+  state.syncStatus = 'syncing';
+  render();
+  try {
+    const res = await apiCall('toggleTxField', {
+      txId: id,
+      field,
+      activeCycleKey: state.data?.activeCycleKey || '',
+      viewMode: state.viewMode,
+    });
+    const nextData = res?.data || res;
+    if (nextData && Array.isArray(nextData.wallets) && nextData.wallets.length > 0) {
+      applyDashboardData(nextData);
+      if (prevCard) state.selectedCard = prevCard;
+    } else if (nextData && Array.isArray(nextData.transactions) && prevWallets.length > 0) {
+      state.data = { ...state.data, transactions: nextData.transactions };
+    }
+    state.syncStatus = 'live';
+    render();
+  } catch (err) {
+    state.syncStatus = 'error';
+    showToast('Update failed: ' + err.message, { error: true });
+    render();
+  }
+
     else if (act === 'askDelete') { state.pendingDeleteId = btn.dataset.id; state.sheet = 'confirmDelete'; render(); }
     else if (act === 'confirmDelete') {
       const id = state.pendingDeleteId;
