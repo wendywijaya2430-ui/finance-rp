@@ -1918,32 +1918,39 @@
       state.syncStatus = 'syncing';
       render();
       try {
-        const res = await apiCall('toggleTxField', {
-          txId: id,
-          field,
-          activeCycleKey: state.data?.activeCycleKey || '',
-          viewMode: state.viewMode,
-        });
-        const nextData = res?.data || res;
-        if (nextData && Array.isArray(nextData.wallets) && nextData.wallets.length > 0) {
-          applyDashboardData(nextData);
-          if (prevCard) state.selectedCard = prevCard;
-          const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
-          if (updatedTx && field === 'verified' && localTx) {
-            const nextBool = Boolean(localTx.verifiedBool);
-            updatedTx.verifiedBool = nextBool;
-            updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
-          }
-        } else if (nextData && Array.isArray(nextData.transactions) && prevWallets.length > 0) {
-          state.data = { ...state.data, transactions: nextData.transactions };
-        }
-        state.syncStatus = 'live';
-        render();
-      } catch (err) {
-        state.syncStatus = 'error';
-        showToast('Update failed: ' + err.message, { error: true });
-        render();
-      }
+  const res = await apiCall('toggleTxField', {
+    txId: id,
+    field,
+    activeCycleKey: state.data?.activeCycleKey || '',
+    viewMode: state.viewMode,
+  });
+  const nextData = res?.data || res;
+  const hasTxs = nextData && Array.isArray(nextData.transactions) && nextData.transactions.length > 0;
+  const hasWallets = nextData && Array.isArray(nextData.wallets) && nextData.wallets.length > 0;
+
+  if (hasTxs && hasWallets) {
+    applyDashboardData(nextData);
+    if (prevCard) state.selectedCard = prevCard;
+    const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
+    if (updatedTx && field === 'verified' && localTx) {
+      const nextBool = Boolean(localTx.verifiedBool);
+      updatedTx.verifiedBool = nextBool;
+      updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
+    }
+    if (updatedTx && field === 'paidStatus' && localTx) {
+      const nextPaid = Boolean(localTx.paidBool);
+      updatedTx.paidBool = nextPaid;
+      updatedTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
+    }
+  } else if (hasTxs && prevWallets.length > 0) {
+    state.data = { ...state.data, transactions: nextData.transactions };
+  }
+  state.syncStatus = 'live';
+  render();
+} catch (err) {
+  state.syncStatus = 'error';
+  showToast('Update failed: ' + err.message, { error: true });
+  render();
     }
     else if (act === 'askDelete') { state.pendingDeleteId = btn.dataset.id; state.sheet = 'confirmDelete'; render(); }
     else if (act === 'confirmDelete') {
