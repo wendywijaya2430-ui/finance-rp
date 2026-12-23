@@ -1961,6 +1961,7 @@ const prevViewMode = state.viewMode;
   showToast('Update failed: ' + err.message, { error: true });
   render();
     }
+    }
     else if (act === 'askDelete') { state.pendingDeleteId = btn.dataset.id; state.sheet = 'confirmDelete'; render(); }
     else if (act === 'confirmDelete') {
       const id = state.pendingDeleteId;
