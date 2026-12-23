@@ -1979,18 +1979,16 @@ const baseTxs = getFilteredTransactions().filter(
         : nextTxs.length;
 
       const isAckOnly = Boolean(res && res.ok && !nextTxs.length && !hasWallets);
-
       if (isAckOnly) {
         const updatedTx = (state.data?.transactions || []).find((t) => String(t.id) === String(id));
-        if (updatedTx && field === 'verified') {
-          const nextBool = res.value !== undefined ? Boolean(res.value) : !Boolean(updatedTx.verifiedBool);
+        if (updatedTx && field === 'verified' && res.value !== undefined) {
+          const nextBool = res.value === true || String(res.value).trim().toUpperCase() === 'TRUE';
           updatedTx.verifiedBool = nextBool;
           updatedTx.verified = nextBool ? 'TRUE' : 'FALSE';
         }
-        if (updatedTx && (field === 'paid' || field === 'paidStatus')) {
-          const nextPaid = res.value !== undefined
-            ? String(res.value).trim().toLowerCase() === 'transferred' || res.value === true
-            : !Boolean(updatedTx.paidBool);
+        if (updatedTx && (field === 'paid' || field === 'paidStatus') && res.value !== undefined) {
+          const v = String(res.value).trim().toLowerCase();
+          const nextPaid = v === 'transferred' || v === 'paid' || res.value === true;
           updatedTx.paidBool = nextPaid;
           updatedTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
         }
