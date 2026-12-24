@@ -2241,7 +2241,7 @@ function sortTxLatestFirst(list) {
     state.recentQuery = '';
     state.searchQuery = '';
     render();
-    return;
+    return;}
    else if (act === 'toggleSharedCheck') {
     const key = btn.dataset.key;
     if (!key) return;
@@ -2275,20 +2275,7 @@ function sortTxLatestFirst(list) {
     const totalEl = document.getElementById('togetherCheckedTotal');
     if (totalEl) totalEl.textContent = fmt(total);
     return;
-  }
-      getFilteredTransactions().forEach((t) => {
-        rows.push([t.id, t.date, t.type, t.merchant, t.totalAmount, t.category, t.paymentMethod, t.spendingGroup, t.paidStatus, t.notes]);
-      });
-      const csv = rows.map((r) => r.map(csvCell).join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `finance_${state.data?.activeCycleKey || 'export'}.csv`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      showToast('CSV downloaded');
-    }
-    else if (act === 'syncRaw') {
+     else if (act === 'syncRaw') {
       state.sheet = null;
       state.syncStatus = 'syncing';
       render();
