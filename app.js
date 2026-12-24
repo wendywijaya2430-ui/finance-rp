@@ -1056,8 +1056,8 @@ const baseTxs = getFilteredTransactions().filter(
       `;
     }
         if (state.sheet === 'incomeList') {
-    const incomeTxs = getFilteredTransactions().filter(t => String(t.type || '').toLowerCase() === 'income');
-    const sorted = [...incomeTxs].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+   const incomeTxs = getFilteredTransactions().filter((t) => String(t.type || '').trim().toLowerCase() === 'income' && !isInternalTx(t) && String(t.category || '').trim().toLowerCase() !== 'internal');
+   const sorted = [...incomeTxs].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const sum = incomeTxs.reduce((acc, t) => acc + (Number(t.totalAmount) || 0), 0);
     return `
       <div class="sheet-backdrop" data-act="closeBackdrop">
