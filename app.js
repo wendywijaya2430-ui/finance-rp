@@ -33,6 +33,10 @@
     sheet: null, // null | add | filter | more | history | budget | receivables | goals | settings | wallet | transfer | split | confirmDelete | editTx | verifiedList
     searchQuery: '',
         recMonth: 'ALL',
+        walletMutRange: 'ALL', // ALL | cycle | month | custom
+    walletMutFrom: '',
+    walletMutTo: '',
+    editingWalletMeta: false,
     activeWallet: null,
     activeSplitTx: null,
     editingBudgetCat: null,
@@ -1465,13 +1469,140 @@ const baseTxs = getFilteredTransactions().filter(
       `;
     }
 
-    if (state.sheet === 'wallet') {
+       if (state.sheet === 'wallet') {
       const w = state.activeWallet;
+      const isEditMode = !w || state.editingWalletMeta;
+
+      if (w && !isEditMode) {
+        const wKey = normKey(w.name);
+        const allWallets = (state.data?.wallets || []).filter((x) => x.active !== false);
+        const allTx = getActiveTransactions()
+          .filter((t) => normKey(t.paymentMethod) === wKey)
+          .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+        const range = state.walletMutRange || 'ALL';
+        const now = new Date();
+        const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const cycleStartDay = Number(state.data?.settings?.cycleStartDay) || 24;
+
+        let cycleFrom = '';
+        let cycleTo = '';
+        if (range === 'cycle') {
+          const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+          const start = d.getDate() >= cycleStartDay
+            ? new Date(d.getFullYear(), d.getMonth(), cycleStartDay)
+            : new Date(d.getFullYear(), d.getMonth() - 1, cycleStartDay);
+          const end = new Date(start.getFullYear(), start.getMonth() + 1, cycleStartDay - 1);
+          const toISO = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+          cycleFrom = toISO(start);
+          cycleTo = toISO(end);
+        }
+
+        const muts = allTx.filter((t) => {
+          const dt = String(t.date || '').slice(0, 10);
+          if (range === 'month') return dt.startsWith(ym);
+          if (range === 'cycle') return (!cycleFrom || dt >= cycleFrom) && (!cycleTo || dt <= cycleTo);
+          if (range === 'custom') {
+            if (state.walletMutFrom && dt < state.walletMutFrom) return false;
+            if (state.walletMutTo && dt > state.walletMutTo) return false;
+          }
+          return true;
+        });
+
+        const inflow = muts
+          .filter((t) => t.type === 'Income' || t.type === 'Refund')
+          .reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
+        const outflow = muts
+          .filter((t) => t.type === 'Expense' || t.type === 'Transfer')
+          .reduce((a, b) => a + (Number(b.totalAmount) || 0), 0);
+
+        return `
+          <div class="sheet-backdrop" data-act="closeBackdrop">
+            <div class="sheet-panel">
+              <div class="sheet-handle"></div>
+              <div class="row-between" style="gap:8px;">
+                <div class="min-w-0">
+                  <h3 class="sheet-title truncate">${w.isCreditCard ? '💳' : '🏦'} ${esc(w.name)}</h3>
+                  <div class="muted tabular" style="font-size:12px;">Live ${fmt(w.currentBalance)} • Start ${fmtShort(w.startingBalance)}</div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button data-act="editWalletMeta" class="chip-btn tap">Edit</button>
+                  ${closeBtn}
+                </div>
+              </div>
+
+              <div class="grid-3" style="margin-top:8px;">
+                <div class="glass-soft" style="padding:9px 10px;">
+                  <div class="muted" style="font-size:11px;">Inflow</div>
+                  <div class="tabular money" style="font-size:13px;font-weight:700;color:var(--emerald);">+${fmtShort(inflow)}</div>
+                </div>
+                <div class="glass-soft" style="padding:9px 10px;">
+                  <div class="muted" style="font-size:11px;">Outflow</div>
+                  <div class="tabular money" style="font-size:13px;font-weight:700;color:var(--red);">-${fmtShort(outflow)}</div>
+                </div>
+                <div class="glass-soft" style="padding:9px 10px;">
+                  <div class="muted" style="font-size:11px;">Net</div>
+                  <div class="tabular money" style="font-size:13px;font-weight:700;color:${inflow - outflow >= 0 ? 'var(--emerald)' : 'var(--amber)'};">${fmtShort(inflow - outflow)}</div>
+                </div>
+              </div>
+
+              <div class="pill-strip" style="margin-top:8px;">
+                ${[
+                  ['ALL', 'All'],
+                  ['cycle', 'Cycle'],
+                  ['month', 'This Month'],
+                  ['custom', 'Date Range'],
+                ].map(([k, lbl]) => `<button data-act="walletMutRange" data-val="${k}" class="pill-tab tap ${range === k ? 'active' : ''}">${lbl}</button>`).join('')}
+              </div>
+
+              ${range === 'custom' ? `
+                <div class="grid-2" style="margin-top:6px;">
+                  <div>
+                    <label class="field-label">From</label>
+                    <input id="wMutFrom" class="input-box" type="date" value="${esc(state.walletMutFrom)}" style="color-scheme:dark;font-size:13px;" />
+                  </div>
+                  <div>
+                    <label class="field-label">To</label>
+                    <input id="wMutTo" class="input-box" type="date" value="${esc(state.walletMutTo)}" style="color-scheme:dark;font-size:13px;" />
+                  </div>
+                </div>` : ''}
+
+              <div class="tx-list" style="margin-top:8px;max-height:48vh;overflow:auto;">
+                ${muts.length ? muts.map((tx) => {
+                  const isPos = tx.type === 'Income' || tx.type === 'Refund';
+                  return `
+                    <button data-act="editTx" data-id="${esc(tx.id)}" class="glass-soft tx-row tap" style="width:100%;text-align:left;padding:10px 12px;border:0;cursor:pointer;">
+                      <div class="tx-left">
+                        <div class="avatar">${catIcon(tx.category)}</div>
+                        <div class="min-w-0">
+                          <div class="tx-title truncate">${esc(tx.merchant)}</div>
+                          <div class="tx-meta truncate">${esc(tx.date)} • ${esc(tx.category)}</div>
+                        </div>
+                      </div>
+                      <div class="tx-right">
+                        <span class="tx-amount tabular money" style="color:${isPos ? 'var(--emerald)' : 'var(--text)'};">${isPos ? '+' : '-'}${fmtShort(tx.totalAmount)}</span>
+                        ${groupBadge(tx.spendingGroup)}
+                      </div>
+                    </button>
+                  `;
+                }).join('') : `<div class="empty-msg">No mutations for ${esc(w.name)} in this period${allWallets.length ? ' (loaded cycle)' : ''}.</div>`}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
       return `
         <div class="sheet-backdrop" data-act="closeBackdrop">
           <div class="sheet-panel">
             <div class="sheet-handle"></div>
-            <div class="row-between"><h3 class="sheet-title">${w ? 'Edit Wallet' : 'Add Wallet'}</h3>${closeBtn}</div>
+            <div class="row-between">
+              <h3 class="sheet-title">${w ? 'Edit Wallet' : 'Add Wallet'}</h3>
+              <div style="display:flex;gap:6px;">
+                ${w ? `<button data-act="backWalletMut" class="chip-btn tap">Mutations</button>` : ''}
+                ${closeBtn}
+              </div>
+            </div>
             <div><label class="field-label">Wallet Name</label><input id="wName" class="input-box" value="${esc(w?.name || '')}" placeholder="e.g. Seabank, BCA" /></div>
             <div><label class="field-label">Starting Balance (Rp)</label><input id="wStart" class="input-box tabular" inputmode="numeric" value="${w ? fmtDigits(w.startingBalance) : '0'}" /></div>
             <div><label class="field-label">Count Transactions From</label><input id="wAsOf" class="input-box" type="date" value="${esc(w?.balanceAsOf || '2026-01-01')}" style="color-scheme:dark;" /></div>
@@ -1661,6 +1792,8 @@ function sortTxLatestFirst(list) {
     bind('fltMethod', (el) => { el.onchange = (e) => { state.filters.method = e.target.value; render(); }; });
     bind('fltFrom', (el) => { el.onchange = (e) => { state.filters.dateFrom = e.target.value; render(); }; });
     bind('fltTo', (el) => { el.onchange = (e) => { state.filters.dateTo = e.target.value; render(); }; });
+    bind('wMutFrom', (el) => { el.onchange = (e) => { state.walletMutFrom = e.target.value; render(); }; });
+    bind('wMutTo', (el) => { el.onchange = (e) => { state.walletMutTo = e.target.value; render(); }; });
 
     bind('searchInput', (el) => {
       el.oninput = (e) => {
@@ -1774,14 +1907,16 @@ function sortTxLatestFirst(list) {
     else if (act === 'openSheet') {
       state.sheet = val;
       render();
-    } else if (act === 'closeSheet') {
+       } else if (act === 'closeSheet') {
       state.sheet = null;
       state.editingTxId = null;
+      state.editingWalletMeta = false;
       render();
     } else if (act === 'closeBackdrop') {
       if (e.target.closest('.sheet-panel')) return;
       state.sheet = null;
       state.editingTxId = null;
+      state.editingWalletMeta = false;
       render();
     }
     else if (act === 'openVerifiedTx') { state.sheet = 'verifiedList'; render(); }
@@ -2118,13 +2253,19 @@ function sortTxLatestFirst(list) {
       }
     }
     else if (act === 'setGroupFilter') { state.filters.group = val; render(); }
-    else if (act === 'toggleInternal') { state.prefs.hideInternal = !state.prefs.hideInternal; saveJSON(STORAGE.prefs, state.prefs); render(); }
-    else if (act === 'resetFilters') { state.filters = { group: 'ALL', category: 'ALL', method: 'ALL', dateFrom: '', dateTo: '' }; state.prefs.hideInternal = true; state.sheet = null; showToast('Filters reset'); }
-    else if (act === 'openWallet') {
+       else if (act === 'openWallet') {
       state.activeWallet = val ? (state.data?.wallets || []).find((w) => w.name === val) || null : null;
+      state.editingWalletMeta = !state.activeWallet;
+      state.walletMutRange = 'ALL';
+      state.walletMutFrom = '';
+      state.walletMutTo = '';
       state.sheet = 'wallet';
       render();
     }
+    else if (act === 'editWalletMeta') { state.editingWalletMeta = true; render(); }
+    else if (act === 'backWalletMut') { state.editingWalletMeta = false; render(); }
+    else if (act === 'walletMutRange') { state.walletMutRange = val || 'ALL'; render(); }
+
     else if (act === 'saveWallet') {
       const payload = {
         name: (document.getElementById('wName')?.value || '').trim(),
