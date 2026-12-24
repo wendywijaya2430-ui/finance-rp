@@ -174,9 +174,20 @@
     return n.includes('partner') || m.includes('partner');
   }
 
-  function isInternalTx(tx) {
-    return tx.type === 'Transfer' || String(tx.category || '').toLowerCase() === 'internal';
-  }
+ function isInternalTx(tx) {
+  return tx.type === 'Transfer' || String(tx.category || '').toLowerCase() === 'internal';
+}
+
+function isTrueIncomeTx(tx) {
+  const type = String(tx.type || '').trim().toLowerCase();
+  const cat = String(tx.category || '').trim().toLowerCase();
+  const merch = String(tx.merchant || '').trim().toLowerCase();
+  if (type !== 'income') return false;
+  if (isInternalTx(tx) || cat === 'internal' || cat === 'transfer' || cat === 'payback') return false;
+  if (merch.startsWith('transfer ')) return false;
+  return true;
+}
+
 
   function showToast(msg, opts = {}) {
     clearTimeout(toastTimer);
@@ -556,7 +567,7 @@
     });
 
     filtered.forEach((tx) => {
-      if (tx.type === 'Income') { income += tx.totalAmount; return; }
+          if (isTrueIncomeTx(tx)) { income += tx.totalAmount; return; }
       if (tx.type === 'Refund') { expense -= tx.totalAmount; return; }
       if (tx.type !== 'Expense') return;
       expense += tx.totalAmount;
@@ -1056,7 +1067,7 @@ const baseTxs = getFilteredTransactions().filter(
       `;
     }
         if (state.sheet === 'incomeList') {
-   const incomeTxs = getFilteredTransactions().filter((t) => String(t.type || '').trim().toLowerCase() === 'income' && !isInternalTx(t) && String(t.category || '').trim().toLowerCase() !== 'internal');
+    const incomeTxs = getFilteredTransactions().filter(isTrueIncomeTx);
    const sorted = [...incomeTxs].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const sum = incomeTxs.reduce((acc, t) => acc + (Number(t.totalAmount) || 0), 0);
     return `
