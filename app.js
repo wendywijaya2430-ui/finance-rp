@@ -175,16 +175,27 @@
   }
 
  function isInternalTx(tx) {
-  return tx.type === 'Transfer' || String(tx.category || '').toLowerCase() === 'internal';
+  const type = String(tx?.type || '').trim().toLowerCase();
+  const cat = String(tx?.category || '').trim().toLowerCase();
+  const merch = String(tx?.merchant || '').trim().toLowerCase();
+  const notes = String(tx?.notes || '').trim().toLowerCase();
+  return (
+    type === 'transfer' ||
+    type === 'internal' ||
+    cat === 'internal' ||
+    cat === 'transfer' ||
+    cat === 'payback' ||
+    merch.startsWith('transfer ') ||
+    merch.startsWith('transfer:') ||
+    notes.includes('[transfer]')
+  );
 }
 
+
 function isTrueIncomeTx(tx) {
-  const type = String(tx.type || '').trim().toLowerCase();
-  const cat = String(tx.category || '').trim().toLowerCase();
-  const merch = String(tx.merchant || '').trim().toLowerCase();
+  const type = String(tx?.type || '').trim().toLowerCase();
   if (type !== 'income') return false;
-  if (isInternalTx(tx) || cat === 'internal' || cat === 'transfer' || cat === 'payback') return false;
-  if (merch.startsWith('transfer ')) return false;
+  if (isInternalTx(tx)) return false;
   return true;
 }
 
@@ -2125,16 +2136,19 @@ function sortTxLatestFirst(list) {
     }
     else if (act === 'saveTxEdit') {
       const txId = btn.dataset.id;
-      const payload = {
-        rowIndex: Number(txId),
-        transaction: document.getElementById('editTxMerchant')?.value.trim() || 'Unnamed',
-        amount: parseDigits(document.getElementById('editTxAmount')?.value),
-        category: document.getElementById('editTxCategory')?.value || 'Other',
-        paymentMethod: document.getElementById('editTxWallet')?.value || 'Unspecified',
-        spendingGroup: document.getElementById('editTxGroup')?.value || 'Personal',
-        date: document.getElementById('editTxDate')?.value || '',
-        notes: document.getElementById('editTxNotes')?.value || '',
-      };
+          const parsedRowIndex = Number(txId);
+    const payload = {
+      txId,
+      rowIndex: Number.isFinite(parsedRowIndex) ? parsedRowIndex : undefined,
+      transaction: document.getElementById('editTxMerchant')?.value.trim() || 'Unnamed',
+      amount: parseDigits(document.getElementById('editTxAmount')?.value),
+      category: document.getElementById('editTxCategory')?.value || 'Other',
+      paymentMethod: document.getElementById('editTxWallet')?.value || 'Unspecified',
+      spendingGroup: document.getElementById('editTxGroup')?.value || 'Personal',
+      date: document.getElementById('editTxDate')?.value || '',
+      notes: document.getElementById('editTxNotes')?.value || '',
+    };
+
       state.sheet = null;
       state.editingTxId = null;
       if (state.config.demo) {
@@ -2185,19 +2199,25 @@ function sortTxLatestFirst(list) {
         ? prevTxs.filter((t) => t.type === 'Expense' && normKey(t.paymentMethod) === prevCardKey).length
         : prevTxs.length;
 
-      const localTx = prevTxs.find((t) => String(t.id) === String(id));
-      if (localTx) {
-        if (field === 'verified') {
-          const nextBool = !(localTx.verifiedBool || String(localTx.verified).toUpperCase() === 'TRUE');
-          localTx.verifiedBool = nextBool;
-          localTx.verified = nextBool ? 'TRUE' : 'FALSE';
-        }
-        if (field === 'paidStatus') {
-          const nextPaid = !(localTx.paidBool || String(localTx.paidStatus).toLowerCase() === 'paid');
-          localTx.paidBool = nextPaid;
-          localTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
-        }
+          const localTx = prevTxs.find((t) => String(t.id) === String(id));
+    const prevTxSnap = localTx ? {
+      verified: localTx.verified,
+      verifiedBool: localTx.verifiedBool,
+      paidStatus: localTx.paidStatus,
+      paidBool: localTx.paidBool,
+    } : null;
+    if (localTx) {
+      if (field === 'verified') {
+        const nextBool = !(localTx.verifiedBool || String(localTx.verified).toUpperCase() === 'TRUE');
+        localTx.verifiedBool = nextBool;
+        localTx.verified = nextBool ? 'TRUE' : 'FALSE';
       }
+      if (field === 'paidStatus') {
+        const nextPaid = !(localTx.paidBool || String(localTx.paidStatus).toLowerCase() === 'paid');
+        localTx.paidBool = nextPaid;
+        localTx.paidStatus = nextPaid ? 'Paid' : 'Unpaid';
+      }
+    }
 
       state.syncStatus = 'syncing';
       render();
@@ -2259,11 +2279,16 @@ function sortTxLatestFirst(list) {
 
         state.syncStatus = 'live';
         render();
-      } catch (err) {
-        state.syncStatus = 'error';
-        showToast('Update failed: ' + err.message, { error: true });
-        render();
+          } catch (err) {
+      if (localTx && prevTxSnap) {
+        Object.assign(localTx, prevTxSnap);
+        saveJSON(STORAGE.cache, state.data);
       }
+      state.syncStatus = 'error';
+      showToast('Update failed: ' + err.message, { error: true });
+      render();
+    }
+
     }
     else if (act === 'askDelete') { state.pendingDeleteId = btn.dataset.id; state.sheet = 'confirmDelete'; render(); }
     else if (act === 'confirmDelete') {
