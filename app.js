@@ -32,6 +32,7 @@
     togDrill: null,
     sheet: null, // null | add | filter | more | history | budget | receivables | goals | settings | wallet | transfer | split | confirmDelete | editTx | verifiedList
     searchQuery: '',
+        recMonth: 'ALL',
     activeWallet: null,
     activeSplitTx: null,
     editingBudgetCat: null,
@@ -1388,15 +1389,39 @@ const baseTxs = getFilteredTransactions().filter(
       `;
     }
 
-    if (state.sheet === 'receivables') {
-      const list = state.data?.receivables || [];
-      return `
-        <div class="sheet-backdrop" data-act="closeBackdrop">
-          <div class="sheet-panel">
-            <div class="sheet-handle"></div>
-            <div class="row-between"><h3 class="sheet-title">Split Receivables</h3>${closeBtn}</div>
-            <div class="tx-list">
-                     ${list.length ? list.map((r) => {
+   if (state.sheet === 'receivables') {
+  const list = state.data?.receivables || [];
+  const recMonths = [...new Set(
+    list
+      .map((r) => String(r.date || '').slice(0, 7))
+      .filter((m) => /^\d{4}-\d{2}$/.test(m))
+  )].sort((a, b) => b.localeCompare(a));
+
+  const selectedRecMonth =
+    state.recMonth === 'ALL' || recMonths.includes(state.recMonth)
+      ? state.recMonth
+      : 'ALL';
+
+  const shownRecs = selectedRecMonth === 'ALL'
+    ? list
+    : list.filter((r) => String(r.date || '').slice(0, 7) === selectedRecMonth);
+
+  return `
+    <div class="sheet-backdrop" data-act="closeBackdrop">
+      <div class="sheet-panel">
+        <div class="sheet-handle"></div>
+        <div class="row-between" style="gap:8px;margin-bottom:10px;">
+          <h3 class="sheet-title">Split Receivables</h3>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <select id="recMonthSel" class="select-box" style="width:auto;padding:6px 10px;font-size:12px;font-weight:600;">
+              <option value="ALL" ${selectedRecMonth === 'ALL' ? 'selected' : ''}>All Months</option>
+              ${recMonths.map((m) => `<option value="${esc(m)}" ${selectedRecMonth === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+            </select>
+            ${closeBtn}
+          </div>
+        </div>
+        <div class="tx-list">
+          ${shownRecs.length ? shownRecs.map((r) => {
             const paid = Boolean(r.paid || String(r.status || '').toLowerCase() === 'paid' || Number(r.balance) <= 0);
             const strikeStyle = paid ? 'text-decoration:line-through;opacity:0.55;' : '';
             return `<div class="glass-soft tx-row${paid ? ' is-paid' : ''}" style="padding:11px 12px;">
@@ -1406,15 +1431,15 @@ const baseTxs = getFilteredTransactions().filter(
               </div>
               <div class="tx-right">
                 <span class="tx-amount tabular money" style="${strikeStyle}">${paid ? 'Rp 0' : fmtShort(r.balance)}</span>
-                <button data-act="toggleRec" data-friend="${esc(r.friend)}" data-merchant="${esc(r.merchant)}" data-date="${esc(r.date)}" class="pill-toggle-btn tap" style="background:${paid ? 'var(--emerald-bg)' : 'var(--red-bg)'};color:${paid ? 'var(--emerald)' : 'var(--red)'}">${paid ? 'Undo' : 'Mark Paid'}</button>
+                <button data-act="toggleRec" data-friend="${esc(r.friend)}" data-merchant="${esc(r.merchant)}" data-date="${esc(r.date)}" class="pill-toggle-btn tap" style="background:${paid ? 'var(--emerald-bg)' : 'var(--red-bg)'};color:${paid ? 'var(--emerald)' : 'var(--red)'};">${paid ? 'Undo' : 'Mark Paid'}</button>
               </div>
             </div>`;
-                 }).join('') : '<div class="empty-msg">No receivables recorded.</div>'}
+          }).join('') : '<div class="empty-msg">No receivables for this month.</div>'}
         </div>
       </div>
     </div>
   `;
-    }
+}
 
     if (state.sheet === 'goals') {
       const goals = state.data?.goals || [];
@@ -1576,6 +1601,13 @@ function sortTxLatestFirst(list) {
 
   function bindDynamicInputs() {
     const bind = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
+      bind('recMonthSel', (el) => {
+    el.onchange = (e) => {
+      state.recMonth = e.target.value || 'ALL';
+      render();
+    };
+  });
+
   const recentSearchEl = document.querySelector('[data-role="recentSearch"]');
   if (recentSearchEl) {
     recentSearchEl.oninput = (e) => {
