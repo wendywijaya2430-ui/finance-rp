@@ -572,13 +572,18 @@
     const overCats = visibleCats.filter((c) => c.budget > 0 && c.actual > c.budget);
     const ringColor = totalPct >= 100 ? '#f87171' : totalPct >= 85 ? '#fbbf24' : '#34d399';
 
-    const openRecs = (state.data?.receivables || []).filter((r) => Number(r.balance) > 0);
+    const openRecs = (state.data?.receivables || []).filter((r) => !r.paid && Number(r.balance) > 0);
     const openRecSum = openRecs.reduce((a, b) => a + (Number(b.balance) || 0), 0);
     const togBudget = Number(state.data?.togetherBudget) || 0;
 
     const spark = buildSparkline(filtered);
     const maxSpark = Math.max(...spark.map((b) => b.sum), 1);
     const sparkAvg = spark.reduce((a, b) => a + b.sum, 0) / 7;
+  const recentQuery = String(state.recentQuery || state.searchQuery || '').trim().toLowerCase();
+  const recentList = sortTxLatestFirst(filtered).filter((t) => {
+    if (!recentQuery) return true;
+    return `${t.merchant || ''} ${t.category || ''} ${t.notes || ''} ${t.paymentMethod || ''} ${t.friends || ''}`.toLowerCase().includes(recentQuery);
+  });
 
     return `
       ${overCats.length ? `<div class="alert-box">⚠️ Over budget: ${overCats.map((c) => `${esc(c.label)} (${c.pct}%)`).join(' • ')}</div>` : ''}
@@ -672,12 +677,23 @@
       </div>
 
       <div class="glass" style="display:flex;flex-direction:column;gap:10px;">
-        <div class="row-between">
-          <span class="card-label">Recent (${filtered.length})</span>
-          <button data-act="openSheet" data-val="history" class="link-btn">History ›</button>
-        </div>
-        <div class="tx-list">
-          ${filtered.length ? filtered.slice(0, 4).map((tx) => `
+                  <div class="row-between">
+            <span class="card-label">Recent (${recentList.length})</span>
+            <button data-act="openSheet" data-val="history" class="link-btn">History ></button>
+          </div>
+          <div class="row-between" style="gap:8px;">
+            <input
+              type="search"
+              data-role="recentSearch"
+              value="${esc(state.recentQuery || state.searchQuery || '')}"
+              placeholder="Search merchant, category, card..."
+              class="glass-soft"
+              style="flex:1;padding:7px 10px;border-radius:10px;font-size:12px;color:var(--text);border:1px solid var(--border,rgba(255,255,255,0.12));"
+            />
+            ${(state.recentQuery || state.searchQuery) ? '<button data-act="clearRecentSearch" class="link-btn">Clear</button>' : ''}
+          </div>
+          <div class="tx-list">
+            ${recentList.length ? recentList.slice(0, 4).map((tx) => `
             <button data-act="editTx" data-id="${esc(tx.id)}" class="tx-row tap" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
               <div class="tx-left">
                 <div class="avatar">${catIcon(tx.category)}</div>
@@ -1521,6 +1537,14 @@ const baseTxs = getFilteredTransactions().filter(
 
     return '';
   }
+function sortTxLatestFirst(list) {
+  return [...(list || [])].sort((a, b) => {
+    const da = String(a.date || a.timestamp || '');
+    const db = String(b.date || b.timestamp || '');
+    if (db !== da) return db.localeCompare(da);
+    return Number(b.rowIndex || b.id || 0) - Number(a.rowIndex || a.id || 0);
+  });
+}
 
   function render() {
     const app = document.getElementById('app');
@@ -1563,6 +1587,21 @@ const baseTxs = getFilteredTransactions().filter(
 
   function bindDynamicInputs() {
     const bind = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
+  const recentSearchEl = document.querySelector('[data-role="recentSearch"]');
+  if (recentSearchEl) {
+    recentSearchEl.oninput = (e) => {
+      const val = e.target.value;
+      const pos = e.target.selectionStart;
+      state.recentQuery = val;
+      state.searchQuery = val;
+      render();
+      const nextEl = document.querySelector('[data-role="recentSearch"]');
+      if (nextEl) {
+        nextEl.focus();
+        if (typeof pos === 'number') nextEl.setSelectionRange(pos, pos);
+      }
+    };
+  }
 
     bind('togRatioSel', (el) => {
       el.onchange = (e) => {
@@ -2178,11 +2217,18 @@ const baseTxs = getFilteredTransactions().filter(
       try {
         const updated = await apiCall('toggleReceivablePaid', { friend, merchant, date, activeCycleKey: state.data?.activeCycleKey || '', viewMode: state.viewMode });
         applyDashboardData(updated);
+        showToast('Updated receivable');
       } catch (err) {
         state.syncStatus = 'error';
         showToast('Update failed: ' + err.message, { error: true });
       }
     }
+        else if (act === 'clearRecentSearch') {
+    state.recentQuery = '';
+    state.searchQuery = '';
+    render();
+    return;
+  }
     else if (act === 'exportCSV') {
       const rows = [['ID', 'Date', 'Type', 'Merchant', 'Total Amount', 'Category', 'Payment Method', 'Spending Group', 'Paid Status', 'Notes']];
       getFilteredTransactions().forEach((t) => {
