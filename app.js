@@ -1404,13 +1404,11 @@ const baseTxs = getFilteredTransactions().filter(
                 <button data-act="toggleRec" data-friend="${esc(r.friend)}" data-merchant="${esc(r.merchant)}" data-date="${esc(r.date)}" class="pill-toggle-btn tap" style="background:${paid ? 'var(--emerald-bg)' : 'var(--red-bg)'};color:${paid ? 'var(--emerald)' : 'var(--red)'}">${paid ? 'Undo' : 'Mark Paid'}</button>
               </div>
             </div>`;
-          }).join('') : '<div class="empty-msg">No receivables recorded.</div>'}
-                </div>`;
-              }).join('') : '<div class="empty-msg">No open receivables recorded.</div>'}
-            </div>
-          </div>
+                 }).join('') : '<div class="empty-msg">No receivables recorded.</div>'}
         </div>
-      `;
+      </div>
+    </div>
+  `;
     }
 
     if (state.sheet === 'goals') {
