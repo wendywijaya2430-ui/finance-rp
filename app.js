@@ -2274,7 +2274,7 @@ function sortTxLatestFirst(list) {
     }, 0);
     const totalEl = document.getElementById('togetherCheckedTotal');
     if (totalEl) totalEl.textContent = fmt(total);
-    return;
+    return;}
      else if (act === 'syncRaw') {
       state.sheet = null;
       state.syncStatus = 'syncing';
