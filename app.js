@@ -618,7 +618,7 @@
       </div>
 
       <div class="grid-2">
-        <button data-act="openSheet" data-val="history" class="glass bento-tile tap">
+       <button data-act="openIncomeList" class="glass bento-tile tap">
           <div class="muted" style="font-size:12px;">↗ Income</div>
           <div class="kpi-num tabular money" style="color:var(--emerald);">${fmtShort(income)}</div>
         </button>
@@ -1054,6 +1054,44 @@ const baseTxs = getFilteredTransactions().filter(
           </div>
         </div>
       `;
+        if (state.sheet === 'incomeList') {
+    const incomeTxs = getFilteredTransactions().filter(t => String(t.type || '').toLowerCase() === 'income');
+    const sorted = [...incomeTxs].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    const sum = incomeTxs.reduce((acc, t) => acc + (Number(t.totalAmount) || 0), 0);
+    return `
+      <div class="sheet-backdrop" data-act="closeBackdrop">
+        <div class="sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="row-between" style="margin-bottom:10px;">
+            <div>
+              <h3 class="sheet-title">Income Breakdown</h3>
+              <div class="muted tabular money" style="font-size:13px;font-weight:700;">${fmtShort(sum)} · ${incomeTxs.length} items</div>
+            </div>
+            ${closeBtn}
+          </div>
+          <div class="tx-list">
+            ${
+              sorted.length
+                ? sorted.map(tx => `
+                  <button type="button" class="tx-row tap" data-act="editTx" data-id="${esc(tx.id)}" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
+                    <div class="tx-left">
+                      <div class="avatar">${catIcon(tx.category)}</div>
+                      <div class="min-w-0">
+                        <div class="tx-title truncate">${esc(tx.merchant)}</div>
+                        <div class="tx-meta truncate">${esc(String(tx.date || '').slice(5))} · ${esc(tx.category)} · ${esc(tx.paymentMethod || '')}</div>
+                      </div>
+                    </div>
+                    <span class="tx-amount tabular money" style="color:var(--emerald);">+${fmtShort(tx.totalAmount)}</span>
+                  </button>
+                `).join('')
+                : '<div class="empty-msg">No income entries in this period.</div>'
+            }
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
     }
 
     if (state.sheet === 'add') {
@@ -1920,6 +1958,7 @@ function sortTxLatestFirst(list) {
       render();
     }
     else if (act === 'openVerifiedTx') { state.sheet = 'verifiedList'; render(); }
+          else if (act === 'openIncomeList') { state.sheet = 'incomeList'; render(); }
     else if (act === 'openAdd') { state.draft = emptyDraft(); state.sheet = 'add'; render(); }
     else if (act === 'draftType') { state.draft.type = val; render(); }
     else if (act === 'draftGroup') { state.draft.spendingGroup = val; render(); }
