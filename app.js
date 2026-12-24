@@ -2205,24 +2205,49 @@ function sortTxLatestFirst(list) {
       }
     }
     else if (act === 'toggleRec') {
-      const { friend, merchant, date } = btn.dataset;
-      if (state.config.demo) {
-        const r = state.data.receivables.find((x) => x.friend === friend && x.merchant === merchant && x.date === date);
-        if (r) r.balance = Number(r.balance) > 0 ? 0 : r.owed;
-        showToast('Updated receivable');
-        return;
-      }
-      state.syncStatus = 'syncing';
-      render();
-      try {
-        const updated = await apiCall('toggleReceivablePaid', { friend, merchant, date, activeCycleKey: state.data?.activeCycleKey || '', viewMode: state.viewMode });
-        applyDashboardData(updated);
-        showToast('Updated receivable');
-      } catch (err) {
-        state.syncStatus = 'error';
-        showToast('Update failed: ' + err.message, { error: true });
-      }
+    const { friend, merchant, date } = btn.dataset;
+    const list = state.data?.receivables || [];
+    const r = list.find((x) => x.friend === friend && x.merchant === merchant && x.date === date);
+    if (!r) return;
+
+    // 1. Save previous values for rollback if the backend call fails
+    const prevPaid = r.paid;
+    const prevStatus = r.status;
+    const prevBalance = r.balance;
+    const isNowPaid = !(Boolean(r.paid || String(r.status || '').toLowerCase() === 'paid' || Number(r.balance) <= 0));
+
+    // 2. Flip UI immediately (optimistic update)
+    r.paid = isNowPaid;
+    r.status = isNowPaid ? 'Paid' : 'Open';
+    r.balance = isNowPaid ? 0 : (Number(r.owed) || prevBalance);
+    render();
+
+    if (state.config.demo) {
+      showToast(isNowPaid ? 'Marked as paid' : 'Marked as unpaid');
+      return;
     }
+
+    // 3. Sync with Google Sheets in the background without triggering a full loading state
+    apiCall('toggleReceivablePaid', {
+      friend,
+      merchant,
+      date,
+      activeCycleKey: state.data?.activeCycleKey || '',
+      viewMode: state.viewMode
+    })
+      .then((updated) => {
+        applyDashboardData(updated);
+        showToast(isNowPaid ? 'Marked as paid' : 'Marked as unpaid');
+      })
+      .catch((err) => {
+        // 4. Roll back only if the network/GAS request fails
+        r.paid = prevPaid;
+        r.status = prevStatus;
+        r.balance = prevBalance;
+        render();
+        showToast('Update failed: ' + err.message, { error: true });
+      });
+  }
         else if (act === 'clearRecentSearch') {
     state.recentQuery = '';
     state.searchQuery = '';
