@@ -1054,6 +1054,7 @@ const baseTxs = getFilteredTransactions().filter(
           </div>
         </div>
       `;
+    }
         if (state.sheet === 'incomeList') {
     const incomeTxs = getFilteredTransactions().filter(t => String(t.type || '').toLowerCase() === 'income');
     const sorted = [...incomeTxs].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
@@ -1091,8 +1092,7 @@ const baseTxs = getFilteredTransactions().filter(
       </div>
     `;
   }
-
-    }
+    
 
     if (state.sheet === 'add') {
       const d = state.draft;
