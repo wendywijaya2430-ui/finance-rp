@@ -185,11 +185,13 @@
     cat === 'internal' ||
     cat === 'transfer' ||
     cat === 'payback' ||
-    merch.startsWith('transfer ') ||
-    merch.startsWith('transfer:') ||
-    notes.includes('[transfer]')
+    merch.startsWith('transfer') ||
+    merch.includes('→') ||
+    notes.includes('[transfer]') ||
+    notes.includes('wallet transfer')
   );
 }
+
 
 
 function isTrueIncomeTx(tx) {
@@ -577,10 +579,10 @@ function isTrueIncomeTx(tx) {
       budgetRows[k].budget += Number(amt) || 0;
     });
 
-    filtered.forEach((tx) => {
-          if (isTrueIncomeTx(tx)) { income += tx.totalAmount; return; }
-      if (tx.type === 'Refund') { expense -= tx.totalAmount; return; }
-      if (tx.type !== 'Expense') return;
+  filtered.forEach((tx) => {
+    if (isTrueIncomeTx(tx) && !isInternalTx(tx)) { income += tx.totalAmount; return; }
+    if (tx.type === 'Refund') { expense -= tx.totalAmount; return; }
+    if (tx.type !== 'Expense') return;
       expense += tx.totalAmount;
       if (tx.spendingGroup === 'Split Bill') split += tx.totalAmount;
       if (tx.spendingGroup === 'Together') together += tx.totalAmount;
