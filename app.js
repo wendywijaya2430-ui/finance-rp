@@ -1188,7 +1188,7 @@ const baseTxs = getFilteredTransactions().filter(
     }
 
     if (state.sheet === 'more') {
-      const openRecs = (state.data?.receivables || []).filter((r) => Number(r.balance) > 0).length;
+      const openRecs = (state.data?.receivables || []).filter((r) => !r.paid && Number(r.balance) > 0).length;
       return `
         <div class="sheet-backdrop" data-act="closeBackdrop">
           <div class="sheet-panel">
@@ -1391,19 +1391,20 @@ const baseTxs = getFilteredTransactions().filter(
             <div class="sheet-handle"></div>
             <div class="row-between"><h3 class="sheet-title">Split Receivables</h3>${closeBtn}</div>
             <div class="tx-list">
-              ${list.length ? list.map((r) => {
-                const paid = Number(r.balance) <= 0;
-                return `<div class="glass-soft tx-row" style="padding:11px 12px;">
-                  <div class="min-w-0">
-                    <div class="tx-title truncate">${esc(r.friend)} — ${esc(r.merchant)}</div>
-                    <div class="tx-meta">${esc(r.date)} • Owed ${fmt(r.owed)}</div>
-                  </div>
-                  <div class="tx-right">
-                    <span class="tx-amount tabular money">${paid ? 'Rp 0' : fmtShort(r.balance)}</span>
-                    <button data-act="toggleRec" data-friend="${esc(r.friend)}" data-merchant="${esc(r.merchant)}" data-date="${esc(r.date)}" class="pill-toggle-btn tap" style="background:${paid ? 'var(--emerald-bg)' : 'var(--red-bg)'};color:${paid ? 'var(--emerald)' : 'var(--red)'};">
-                      ${paid ? '✓ Paid' : 'Mark Paid'}
-                    </button>
-                  </div>
+                     ${list.length ? list.map((r) => {
+            const paid = Boolean(r.paid || String(r.status || '').toLowerCase() === 'paid' || Number(r.balance) <= 0);
+            const strikeStyle = paid ? 'text-decoration:line-through;opacity:0.55;' : '';
+            return `<div class="glass-soft tx-row${paid ? ' is-paid' : ''}" style="padding:11px 12px;">
+              <div class="min-w-0">
+                <div class="tx-title truncate" style="${strikeStyle}">${esc(r.friend)} — ${esc(r.merchant)}</div>
+                <div class="tx-meta" style="${strikeStyle}">${esc(r.date)} • Owed ${fmt(r.owed)}</div>
+              </div>
+              <div class="tx-right">
+                <span class="tx-amount tabular money" style="${strikeStyle}">${paid ? 'Rp 0' : fmtShort(r.balance)}</span>
+                <button data-act="toggleRec" data-friend="${esc(r.friend)}" data-merchant="${esc(r.merchant)}" data-date="${esc(r.date)}" class="pill-toggle-btn tap" style="background:${paid ? 'var(--emerald-bg)' : 'var(--red-bg)'};color:${paid ? 'var(--emerald)' : 'var(--red)'}">${paid ? 'Undo' : 'Mark Paid'}</button>
+              </div>
+            </div>`;
+          }).join('') : '<div class="empty-msg">No receivables recorded.</div>'}
                 </div>`;
               }).join('') : '<div class="empty-msg">No open receivables recorded.</div>'}
             </div>
