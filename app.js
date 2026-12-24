@@ -714,34 +714,41 @@
       </div>
     `;
   }
+const TOGETHER_CHECK_KEY = 'finance_rp_together_checked_v1';
+
+function getTogetherCheckedMap() {
+  try {
+    return JSON.parse(localStorage.getItem(TOGETHER_CHECK_KEY) || '{}') || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveTogetherCheckedMap(map) {
+  try {
+    localStorage.setItem(TOGETHER_CHECK_KEY, JSON.stringify(map));
+  } catch (_) {}
+}
+
+function getSharedTxKey(tx, idx) {
+  return String(tx.id || `${tx.date || ''}|${tx.merchant || ''}|${tx.totalAmount || 0}|${idx}`);
+}
 
   function renderTogether() {
     const list = getActiveTransactions().filter(
-      (tx) => tx.type === 'Expense' && String(tx.spendingGroup || '').toLowerCase() === 'together'
-    );
-    const total = list.reduce((a, b) => a + b.totalAmount, 0);
-    const budget = Number(state.data?.togetherBudget) || 0;
-    const pct = budget > 0 ? Math.round((total / budget) * 100) : 0;
+    (tx) => tx.type === 'Expense' && String(tx.spendingGroup || '').toLowerCase() === 'together'
+  );
+  const total = list.reduce((a, b) => a + b.totalAmount, 0);
+  const budget = Number(state.data?.togetherBudget) || 0;
+  const pct = budget > 0 ? Math.round((total / budget) * 100) : 0;
 
-    let youPaid = 0, partnerPaid = 0;
-    const monthly = [], adhoc = [];
-    list.forEach((tx) => {
-      if (isPartnerTx(tx)) partnerPaid += tx.totalAmount;
-      else youPaid += tx.totalAmount;
-      const isMo = /monthly|recurring|grocer|subscription|bill/i.test(`${tx.notes || ''} ${tx.category || ''}`);
-      if (isMo) monthly.push(tx);
-      else adhoc.push(tx);
-    });
-
-    const ratio = Number(state.prefs.togetherRatio) || 50;
-    const net = youPaid - total * (ratio / 100);
-    const settleMsg = Math.abs(net) < 1
-      ? 'All settled (Rp 0)'
-      : net > 0
-        ? `Partner owes you ${fmt(net)}`
-        : `You owe Partner ${fmt(Math.abs(net))}`;
-    const drill = state.togDrill === 'monthly' ? monthly : state.togDrill === 'adhoc' ? adhoc : [];
-
+  const sortedList = sortTxLatestFirst(list);
+  const checkedMap = getTogetherCheckedMap();
+  const checkedTotal = sortedList.reduce((sum, tx, idx) => {
+    const key = getSharedTxKey(tx, idx);
+    return checkedMap[key] ? sum + (Number(tx.totalAmount) || 0) : sum;
+  }, 0);
+  const checkedCount = sortedList.filter((tx, idx) => checkedMap[getSharedTxKey(tx, idx)]).length;
     return `
       <div class="hero-bento purple">
         <div class="row-between">
@@ -757,51 +764,13 @@
         </div>
       </div>
 
-      <div class="glass" style="display:flex;flex-direction:column;gap:10px;">
-        <div class="row-between">
-          <span style="font-size:13px;font-weight:700;">🤝 Who Paid &amp; Settlement</span>
-          <select id="togRatioSel" class="select-box" style="width:auto;padding:5px 10px;font-size:12px;font-weight:600;">
-            ${[50, 60, 70, 40, 100].map((r) => `<option value="${r}" ${ratio === r ? 'selected' : ''}>${r === 100 ? '100% You' : `${r} / ${100 - r}`}</option>`).join('')}
-          </select>
-        </div>
-        <div class="grid-2">
-          <div class="glass-soft" style="padding:10px;">
-            <div class="muted" style="font-size:12px;">You Paid</div>
-            <div class="tabular money" style="font-size:15px;font-weight:700;margin-top:2px;">${fmt(youPaid)}</div>
-          </div>
-          <div class="glass-soft" style="padding:10px;">
-            <div class="muted" style="font-size:12px;">Partner Paid</div>
-            <div class="tabular money" style="font-size:15px;font-weight:700;margin-top:2px;">${fmt(partnerPaid)}</div>
-          </div>
-        </div>
-        <div style="padding:9px 12px;border-radius:12px;font-size:13px;font-weight:700;background:${net >= 0 ? 'var(--emerald-bg)' : 'var(--amber-bg)'};color:${net >= 0 ? 'var(--emerald)' : 'var(--amber)'};">
-          → <span class="money">${settleMsg}</span>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <button data-act="togDrill" data-val="monthly" class="glass bento-tile tap">
-          <div class="row-between muted" style="font-size:12px;"><span>🔄 Monthly</span><span>▾</span></div>
-          <div class="kpi-num tabular money">${fmtShort(monthly.reduce((a, b) => a + b.totalAmount, 0))}</div>
-          <div class="muted" style="font-size:12px;">${monthly.length} items</div>
-        </button>
-        <button data-act="togDrill" data-val="adhoc" class="glass bento-tile tap">
-          <div class="row-between muted" style="font-size:12px;"><span>✨ Adhoc</span><span>▾</span></div>
-          <div class="kpi-num tabular money">${fmtShort(adhoc.reduce((a, b) => a + b.totalAmount, 0))}</div>
-          <div class="muted" style="font-size:12px;">${adhoc.length} items</div>
-        </button>
-      </div>
-
-      ${state.togDrill ? `
-        <div class="glass" style="border-left:3px solid var(--purple);display:flex;flex-direction:column;gap:8px;">
+             <div class="glass" style="padding:14px;display:flex;flex-direction:column;gap:4px;">
           <div class="row-between">
-            <span class="card-label">${state.togDrill === 'monthly' ? '🔄 Monthly Baseline' : '✨ Adhoc / Fun'} (${drill.length})</span>
-            <button data-act="togDrill" data-val="" class="link-btn">Close</button>
+            <span class="card-label">Total Checked</span>
+            <span class="muted tabular" style="font-size:12px;">${checkedCount} of ${sortedList.length} paid</span>
           </div>
-          ${drill.length ? drill.map((t) => `<div class="row-between" style="font-size:13px;"><span class="truncate">${catIcon(t.category)} ${esc(t.merchant)}</span><span class="tabular money" style="font-weight:700;">${fmt(t.totalAmount)}</span></div>`).join('') : '<div class="empty-msg">None in this group.</div>'}
+          <div class="hero-num tabular money" id="togetherCheckedTotal">${fmt(checkedTotal)}</div>
         </div>
-      ` : ''}
-
       <div class="glass" style="display:flex;flex-direction:column;gap:8px;">
         <span class="card-label">Monthly Together Budget</span>
         <div style="display:flex;gap:8px;">
@@ -810,23 +779,43 @@
         </div>
       </div>
 
-      <div class="glass" style="display:flex;flex-direction:column;gap:10px;">
-        <span class="card-label">All Shared (${list.length})</span>
-        <div class="tx-list">
-          ${list.length ? list.map((tx) => `
-            <button data-act="editTx" data-id="${esc(tx.id)}" class="tx-row tap" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
-              <div class="tx-left">
-                <div class="avatar">${catIcon(tx.category)}</div>
-                <div class="min-w-0">
-                  <div class="tx-title truncate">${esc(tx.merchant)}</div>
-                  <div class="tx-meta truncate">${esc(tx.date.slice(5))} · Paid by <strong style="color:${isPartnerTx(tx) ? 'var(--purple)' : 'var(--emerald)'};">${isPartnerTx(tx) ? 'Partner' : 'You'}</strong></div>
+            <div class="glass" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="row-between">
+            <span class="card-label">ALL SHARED (${sortedList.length})</span>
+          </div>
+          <div class="tx-list">
+            ${sortedList.length ? sortedList.map((tx, idx) => {
+              const key = getSharedTxKey(tx, idx);
+              const isChecked = Boolean(checkedMap[key]);
+              const strike = isChecked ? 'text-decoration:line-through;opacity:0.55;' : '';
+              return `
+                <div class="tx-row ${isChecked ? 'is-paid' : ''}" data-shared-key="${esc(key)}" data-amount="${Number(tx.totalAmount) || 0}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;">
+                  <button
+                    type="button"
+                    data-act="toggleSharedCheck"
+                    data-key="${esc(key)}"
+                    class="pill-toggle-btn tap"
+                    style="min-width:34px;height:34px;border-radius:10px;background:${isChecked ? 'var(--emerald-bg)' : 'rgba(255,255,255,0.06)'};color:${isChecked ? 'var(--emerald)' : 'var(--muted)'};"
+                    aria-pressed="${isChecked}"
+                    title="${isChecked ? 'Mark unpaid' : 'Mark paid'}"
+                  >${isChecked ? '✓' : '○'}</button>
+                  <button data-act="editTx" data-id="${esc(tx.id)}" style="flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;text-align:left;background:transparent;border:0;cursor:pointer;padding:0;">
+                    <div class="tx-left" style="min-width:0;">
+                      <div class="avatar">${catIcon(tx.category)}</div>
+                      <div class="min-w-0">
+                        <div class="tx-title truncate" style="${strike}">${esc(tx.merchant)}</div>
+                        <div class="tx-meta truncate" style="${strike}">${esc(String(tx.date || '').slice(5))} • Paid by <strong style="color:${isPartnerTx(tx) ? 'var(--purple)' : 'var(--emerald)'};">${isPartnerTx(tx) ? 'Partner' : 'You'}</strong></div>
+                      </div>
+                    </div>
+                    <div class="tx-right">
+                      <span class="tx-amount tabular money" style="${strike}">${fmtShort(tx.totalAmount)}</span>
+                    </div>
+                  </button>
                 </div>
-              </div>
-              <span class="tx-amount tabular money">${fmtShort(tx.totalAmount)}</span>
-            </button>
-          `).join('') : '<div class="empty-msg">No Together transactions in this period.</div>'}
+              `;
+            }).join('') : '<div class="empty-msg">No Together transactions in this period.</div>'}
+          </div>
         </div>
-      </div>
     `;
   }
 
@@ -2253,9 +2242,40 @@ function sortTxLatestFirst(list) {
     state.searchQuery = '';
     render();
     return;
+   else if (act === 'toggleSharedCheck') {
+    const key = btn.dataset.key;
+    if (!key) return;
+
+    const map = getTogetherCheckedMap();
+    const nextChecked = !map[key];
+    if (nextChecked) map[key] = true;
+    else delete map[key];
+    saveTogetherCheckedMap(map);
+
+    const row = btn.closest('.tx-row');
+    if (row) {
+      row.classList.toggle('is-paid', nextChecked);
+      const strike = nextChecked ? 'text-decoration:line-through;opacity:0.55;' : '';
+      row.querySelectorAll('.tx-title, .tx-meta, .tx-amount').forEach((el) => {
+        el.style.cssText = strike;
+      });
+      btn.textContent = nextChecked ? '✓' : '○';
+      btn.setAttribute('aria-pressed', String(nextChecked));
+      btn.style.background = nextChecked ? 'var(--emerald-bg)' : 'rgba(255,255,255,0.06)';
+      btn.style.color = nextChecked ? 'var(--emerald)' : 'var(--muted)';
+    }
+
+    const list = sortTxLatestFirst(getActiveTransactions().filter(
+      (tx) => tx.type === 'Expense' && String(tx.spendingGroup || '').toLowerCase() === 'together'
+    ));
+    const total = list.reduce((sum, tx, idx) => {
+      const k = getSharedTxKey(tx, idx);
+      return map[k] ? sum + (Number(tx.totalAmount) || 0) : sum;
+    }, 0);
+    const totalEl = document.getElementById('togetherCheckedTotal');
+    if (totalEl) totalEl.textContent = fmt(total);
+    return;
   }
-    else if (act === 'exportCSV') {
-      const rows = [['ID', 'Date', 'Type', 'Merchant', 'Total Amount', 'Category', 'Payment Method', 'Spending Group', 'Paid Status', 'Notes']];
       getFilteredTransactions().forEach((t) => {
         rows.push([t.id, t.date, t.type, t.merchant, t.totalAmount, t.category, t.paymentMethod, t.spendingGroup, t.paidStatus, t.notes]);
       });
